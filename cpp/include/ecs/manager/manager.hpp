@@ -4,7 +4,10 @@
 #include <ranges>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 
+#include "ecs/archetype/archetype.hpp"
+#include "ecs/components/component.hpp"
 #include "ecs/simd/traits.hpp"
 #include "ecs/utils/compositions.hpp"
 #include "ecs/utils/lambda_traits.hpp"
@@ -20,6 +23,31 @@ concept TableQueryable = requires(T t) {
 template <typename T>
 concept HasComponentTypePack = requires { typename std::remove_cvref_t<T>::ComponentTypePack; };
 
+namespace detail {
+// How many of the tables hold exactly the components in CsPack, in any order
+template <typename CsPack, typename... Tables>
+inline constexpr std::size_t MatchingTableCount =
+    (std::size_t{0} + ... +
+     static_cast<std::size_t>(IsPermutationPacks<CsPack, typename Tables::ComponentTypePack>));
+
+// Index of the first table holding exactly the components in CsPack, in any order
+template <typename CsPack, typename... Tables>
+consteval std::size_t matchingTableIndex() {
+    constexpr bool matches[]{IsPermutationPacks<CsPack, typename Tables::ComponentTypePack>...,
+                             false};
+    std::size_t i{};
+    while (!matches[i]) {
+        ++i;
+    }
+    return i;
+}
+}  // namespace detail
+
+// True when exactly one of the tables can hold an entity made of the components in CsPack.
+// Zero means no table has that archetype, two or more means it's ambiguous which to use
+template <typename CsPack, typename... Tables>
+concept HasOneMatchingTable = detail::MatchingTableCount<CsPack, Tables...> == 1;
+
 template <typename T, typename Q>
 class Manager {
     static_assert(false, "Improper instantiation of manager");
@@ -33,8 +61,22 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>> {
      * @brief Goes through every table and executes queries
      */
     void execute() {
-        // Should do some level of parallelization figure that out later
+        // Should add some level of parallelization later
         std::apply([&](auto&... table) { (execute_table(table), ...); }, tables);
+    }
+
+    /**
+     * @brief Adds an entity to the one table whose components are exactly Cs, in any order.
+     * Doesn't compile if no table, or more than one table, has exactly those components.
+     *
+     * @return handle to the entity within that table
+     */
+    template <Component... Cs>
+        requires HasOneMatchingTable<TypePack<std::remove_cvref_t<Cs>...>, Ts...>
+    EntityHandle push_entity(Cs&&... cs) {
+        constexpr std::size_t index =
+            detail::matchingTableIndex<TypePack<std::remove_cvref_t<Cs>...>, Ts...>();
+        return std::get<index>(tables).pushBack(std::forward<Cs>(cs)...);
     }
 
    private:
