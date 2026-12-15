@@ -1,31 +1,11 @@
-#pragma once
+#ifndef COMPECS_COMPOSITIONS_HPP
+#define COMPECS_COMPOSITIONS_HPP
 
-#include <concepts>
-#include <type_traits>
+#include "ecs/utils/packs.hpp"
 
-namespace ECS {
-
-template <typename... Ts>
-struct TypePack {};
+namespace compecs {
 
 namespace detail {
-template <typename T>
-struct IsTypePackImpl : std::false_type {
-    // calling ::value type trait forces full instantiation, SFINAE only catches error in immediate
-    // context so the parameter substitution itself, once evaluating the members its past that
-    // point. So this hard fails if it isn't a type pack which is wanted
-    static_assert(false, "Must be a TypePack");
-};
-
-template <typename... Ts>
-struct IsTypePackImpl<TypePack<Ts...>> : std::true_type {};
-}  // namespace detail
-
-template <typename T>
-concept IsTypePack = detail::IsTypePackImpl<T>::value;
-
-namespace detail {
-
 template <typename T>
 struct Base {};
 
@@ -35,8 +15,8 @@ template <typename T, auto Differentiator = [] {}>
 struct BaseClass : Base<T> {};
 
 template <typename T>
-struct Layout {
-};  // type pack has higher specificity so even for arguments of length 1 this won't instantiate
+struct Layout {};
+// type pack has higher specificity so even for arguments of length 1 this won't instantiate
 
 template <typename... Ts>
 struct Layout<TypePack<Ts...>> : BaseClass<Ts>... {};
@@ -112,19 +92,6 @@ template <typename PackA, typename PackB>
 concept IsPermutationPacks =
     IsTypePack<PackA> && IsTypePack<PackB> && detail::IsPermutationPacksImpl<PackA, PackB>::value;
 
-// If its a const reference or just a copy its just a read
-// std::is_const_v would not work for const int&
-// this is because its a non const reference, pointing to a const object
-// aka it is low level const, but not high level const
-// is_const_v only checks high level const
-template <typename T>
-concept IsRead = std::is_const_v<std::remove_reference_t<T>> ||
-                 (!std::is_reference_v<T> && !std::is_rvalue_reference_v<T>);
-
-// A non const reference is a write
-template <typename T>
-concept IsWrite = std::is_lvalue_reference_v<T> && !std::is_const_v<std::remove_reference_t<T>>;
-
 namespace detail {
 template <typename A, typename B>
 struct IsIntersectingImpl {};
@@ -139,10 +106,5 @@ template <typename PackA, typename PackB>
 concept IsIntersecting =
     IsTypePack<PackA> && IsTypePack<PackB> && detail::IsIntersectingImpl<PackA, PackB>::value;
 
-template <typename T>
-concept HasQueryInterface = requires(T t) {
-    T::FuncDecayedReadArgTuple;
-    T::FuncDecayedWriteArgTuple;
-};
-
-}  // namespace ECS
+}  // namespace compecs
+#endif

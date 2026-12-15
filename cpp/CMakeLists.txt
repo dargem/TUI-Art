@@ -34,6 +34,33 @@ else()
     target_compile_options(tui_art PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# SIMD selection for the ECS (include/ecs/simd). DEFAULT adds no flags, so the
+# compiler's baseline target decides which instruction set traits.hpp picks.
+set(SIMD_MODE "DEFAULT" CACHE STRING "SIMD mode: NONE, AVX128, AVX256, AVX512, DEFAULT")
+set_property(CACHE SIMD_MODE PROPERTY STRINGS NONE AVX128 AVX256 AVX512 DEFAULT)
+
+function(apply_simd_mode target mode)
+    if(mode STREQUAL "AVX512")
+        target_compile_options(${target} PRIVATE -mavx512f -mavx512dq)
+        target_compile_definitions(${target} PRIVATE SIMD_AVX512)
+    elseif(mode STREQUAL "AVX256")
+        target_compile_options(${target} PRIVATE -mavx2)
+        target_compile_definitions(${target} PRIVATE SIMD_AVX256)
+    elseif(mode STREQUAL "AVX128")
+        target_compile_options(${target} PRIVATE -mavx -msse4.2)
+        target_compile_definitions(${target} PRIVATE SIMD_AVX128)
+    elseif(mode STREQUAL "NONE")
+        target_compile_definitions(${target} PRIVATE SIMD_NONE)
+    elseif(mode STREQUAL "DEFAULT")
+        # no extra flags
+    else()
+        message(FATAL_ERROR "Unknown SIMD_MODE: ${mode}")
+    endif()
+endfunction()
+
+apply_simd_mode(tui_lib ${SIMD_MODE})
+apply_simd_mode(tui_art ${SIMD_MODE})
+
 # Testing Setup
 enable_testing()
 
@@ -51,5 +78,6 @@ include(GoogleTest)
 file(GLOB_RECURSE TEST_SOURCES "tests/*.cpp")
 add_executable(unit_tests ${TEST_SOURCES})
 target_link_libraries(unit_tests tui_lib GTest::gtest_main)
+apply_simd_mode(unit_tests ${SIMD_MODE})
 
 gtest_discover_tests(unit_tests)

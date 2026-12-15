@@ -5,8 +5,11 @@
 #include <thread>
 
 #include "core/types.hpp"
-#include "ecs/archetypes.hpp"
-#include "ecs/components.hpp"
+#include "ecs/archetype/archetype.hpp"
+#include "ecs/components/component.hpp"
+#include "ecs/manager/manager.hpp"
+#include "ecs/simd/int_vec.hpp"
+#include "ecs/utils/packs.hpp"
 #include "setup/app_context.hpp"
 #include "setup/configs.hpp"
 #include "tui/ansi/ansi_constants.hpp"

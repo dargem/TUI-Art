@@ -1,8 +1,8 @@
-#include "ecs/concepts.hpp"
+#include "ecs/utils/compositions.hpp"
 
 #include "gtest/gtest.h"
 
-namespace ECS {
+namespace compecs {
 
 TEST(ECSConceptTests, UniqueTypesFilters) {
     EXPECT_TRUE((IsUniquePackTypes<TypePack<int, bool, double, long, short, float>>))
@@ -76,20 +76,20 @@ TEST(ECSConceptTests, BoundedPack) {
     EXPECT_FALSE((BoundedPacks<TypePack<float, double>, TypePack<double>>));
 }
 
-TEST(ECSConceptTests, IsRead) {
-    // checks IsRead properly filters
-    EXPECT_TRUE((IsRead<int>)) << "Copy can't modify OG data so should be read";
-    EXPECT_TRUE((IsRead<const int>)) << "Const is superfluous but should also be a read";
-    EXPECT_FALSE((IsRead<int&>)) << "Non const reference is obv not just a read";
-    EXPECT_TRUE((IsRead<const int&>)) << "you wouldn't use const cast would you";
-}
+// TEST(ECSConceptTests, IsRead) {
+//     // checks IsRead properly filters
+//     EXPECT_TRUE((IsRead<int>)) << "Copy can't modify OG data so should be read";
+//     EXPECT_TRUE((IsRead<const int>)) << "Const is superfluous but should also be a read";
+//     EXPECT_FALSE((IsRead<int&>)) << "Non const reference is obv not just a read";
+//     EXPECT_TRUE((IsRead<const int&>)) << "you wouldn't use const cast would you";
+// }
 
-TEST(ECSConceptTests, IsWrite) {
-    // checks IsRead properly filters
-    EXPECT_FALSE((IsWrite<int>)) << "Copy can't modify OG data so not a write";
-    EXPECT_FALSE((IsWrite<const int>)) << "Const is superfluous, is also be not a write";
-    EXPECT_TRUE((IsWrite<int&>)) << "Non const reference is a write";
-    EXPECT_FALSE((IsWrite<const int&>)) << "you wouldn't use const cast would you";
-}
+// TEST(ECSConceptTests, IsWrite) {
+//     // checks IsRead properly filters
+//     EXPECT_FALSE((IsWrite<int>)) << "Copy can't modify OG data so not a write";
+//     EXPECT_FALSE((IsWrite<const int>)) << "Const is superfluous, is also be not a write";
+//     EXPECT_TRUE((IsWrite<int&>)) << "Non const reference is a write";
+//     EXPECT_FALSE((IsWrite<const int&>)) << "you wouldn't use const cast would you";
+// }
 
-}  // namespace ECS
+}  // namespace compecs

@@ -1,21 +1,28 @@
 #pragma once
 
 #include <cassert>
-#include <concepts>
 #include <cstdint>
-#include <exception>
 #include <ranges>
 #include <tuple>
 #include <type_traits>
 #include <vector>
 
-#include "ecs/components.hpp"
-#include "ecs/concepts.hpp"
-#include "utils/sparse_set.hpp"
+#include "ecs/components/component.hpp"
+#include "ecs/utils/compositions.hpp"
+#include "ecs/utils/packs.hpp"
 
-namespace ECS {
+namespace compecs {
 
 using ID = uint32_t;
+
+// Returned by ArchetypeTable::pushBack to refer to one entity. It goes stale once that entity is
+// erased, even if a later pushBack reuses the same ID, so a stale handle can't touch the new entity
+struct EntityHandle {
+    ID id{};
+    ID validityID{};
+
+    bool operator==(const EntityHandle&) const = default;
+};
 
 // Used to hold archetypes (component groupings)
 template <Component... Cs>
@@ -29,8 +36,9 @@ class ArchetypeTable {
     template <typename... Args>
         requires(Component<Args> && ...) &&
                 IsPermutationPacks<TypePack<Cs...>, TypePack<std::remove_cvref_t<Args>...>>
-    [[nodiscard]] ID pushBack(Args&&... components) {
-        ID id = getFreeSlot();
+    [[nodiscard]] EntityHandle pushBack(Args&&... components) {
+        const ID id = getFreeSlot();
+        const EntityHandle handle{id, metadata[dataIndices[id]].validityID};
 
         auto pushBack = [&](auto&& component) {
             using C = std::remove_cvref_t<decltype(component)>;
@@ -38,16 +46,29 @@ class ArchetypeTable {
         };
         (pushBack(std::forward<Args>(components)), ...);
 
-        return id;
+        return handle;
     }
 
-    // Remove a component by index, does a swap and pop
-    void erase(ID entityID) {
-        assert(entityID < dataIndices.size() && "Out of bounds index");
+    // True if the handle's entity is still in the table, false once it has been erased
+    [[nodiscard]] bool isValid(EntityHandle handle) const {
+        if (handle.id >= dataIndices.size()) {
+            return false;
+        }
+        const ID dataID = dataIndices[handle.id];
+        return dataID < size() && metadata[dataID].validityID == handle.validityID;
+    }
+
+    // Remove an entity, does a swap and pop. Returns false and changes nothing if the handle is
+    // stale, ie its entity was already erased (even if the ID has since been reused)
+    bool erase(EntityHandle handle) {
+        if (!isValid(handle)) {
+            return false;
+        }
 
         // Get relevant info
+        const ID entityID = handle.id;
         const ID dataID = dataIndices[entityID];
-        const ID lastDataID = getDataSize() - 1;
+        const ID lastDataID = size() - 1;
         const ID lastID = metadata[lastDataID].rid;
         // Update validity ID
         ++metadata[dataID].validityID;
@@ -55,7 +76,10 @@ class ArchetypeTable {
         // Overwrite the object with object at the end, then pop it
         auto swapPop = [](auto& vec, size_t index) {
             assert(index < vec.size());
-            vec[index] = std::move(vec.back());
+            if (index != vec.size() - 1) {
+                // skip when erasing the last element, it would be a self move
+                vec[index] = std::move(vec.back());
+            }
             vec.pop_back();
         };
 
@@ -64,6 +88,7 @@ class ArchetypeTable {
         // Then realign the data indices and metadata
         std::swap(metadata[dataID], metadata[lastDataID]);
         std::swap(dataIndices[entityID], dataIndices[lastID]);
+        return true;
     }
 
     // get an unordered vector of a specific component type
@@ -78,12 +103,23 @@ class ArchetypeTable {
         requires IsUniquePackTypes<TypePack<Csearch...>> &&
                  BoundedPacks<TypePack<Csearch...>, TypePack<Cs...>>
     auto columns() {
-        return std::views::zip(std::get<std::vector<Csearch>>(data)...) | std::views::reverse;
+        return std::views::zip(std::get<std::vector<Csearch>>(data)...);
     }
 
-   private:
-    inline size_t getDataSize() { return std::get<0>(data).size(); }
+    // get a zipped view of the components listed in a TypePack, e.g. columns<TypePack<A, B>>().
+    // Uses the soft check so columns<A>() still picks the overload above instead of erroring here
+    template <typename Pack>
+        requires IsTypePackSoft<Pack>
+    auto columns() {
+        return [this]<typename... CSearch>(TypePack<CSearch...>) {
+            return this->template columns<CSearch...>();
+        }(Pack{});
+    }
 
+
+    size_t size() const { return std::get<0>(data).size(); }
+
+   private:
     /**
      * @brief Makes a free slot returning an ID for use.
      *
@@ -91,19 +127,19 @@ class ArchetypeTable {
      */
     inline ID getFreeSlot() {
         const ID id = getFreeID();
-        dataIndices[id] = getDataSize();
+        dataIndices[id] = size();
         return id;
     }
 
     inline ID getFreeID() {
         // Available from the free list
-        if (metadata.size() > getDataSize()) {
-            ++metadata[getDataSize()].validityID;
-            return metadata[getDataSize()].rid;
+        if (metadata.size() > size()) {
+            ++metadata[size()].validityID;
+            return metadata[size()].rid;
         }
 
         // ID needs creation
-        const ID newID = getDataSize();
+        const ID newID = size();
         metadata.push_back({newID, {}});
         dataIndices.push_back(newID);
         return newID;
@@ -126,53 +162,4 @@ class ArchetypeTable {
     std::tuple<std::vector<Cs>...> data;
 };
 
-template <typename T>
-concept TableQueryable = requires(T t) {
-    T::RelevantTablesComponents;
-    t.getTable();
-};
-
-template <typename T>
-concept HasComponentTypePack = requires { typename std::remove_cvref_t<T>::ComponentTypePack; };
-
-template <typename... Ts>
-    requires(HasComponentTypePack<Ts> && ...)
-class ArchetypeRegistry {
-   public:
-    /**
-     * @brief Query to find typepacked components of tables that are a superset of those components.
-     * ie query with bool and it responds std::tuple<TypePack<bool>, TypePack<bool, int>>
-     *
-     * @tparam ComponentQuery, (components the table must contain)
-     * @return auto, tuple of archetype table types.
-     */
-    template <Component... ComponentQuery>
-    using RelevantTablesComponents = decltype(std::tuple_cat(
-        std::conditional_t<
-            BoundedPacks<TypePack<ComponentQuery...>, typename Ts::ComponentTypePack>,
-            std::tuple<typename Ts::ComponentTypePack>, std::tuple<>>{}...));
-
-    /**
-     * @brief Query to find tuple of references to tables that are a superset of those components.
-     * ie query with bool for std::tuple<ArchetypeTable<bool>& A, ArchetypeTable<bool, int>& B>
-     *
-     * @tparam ComponentQuery, the components the table must contain
-     * @return auto, table of references to tables
-     */
-    template <Component... ComponentQuery>
-    auto getRelevantTables() {
-        return std::tuple_cat(([&] {
-            if constexpr (BoundedPacks<TypePack<ComponentQuery...>,
-                                       typename Ts::ComponentTypePack>) {
-                return std::tuple<Ts&>{std::get<Ts>(tables)};
-            } else {
-                return std::tuple<>{};
-            }
-        }())...);
-    }
-
-   private:
-    std::tuple<Ts...> tables;
-};
-
-}  // namespace ECS
+}  // namespace compecs

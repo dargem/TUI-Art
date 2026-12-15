@@ -2,13 +2,17 @@
 
 #include <compare>
 #include <concepts>
-#include <cstdint>
-#include <ranges>
-#include <tuple>
 #include <type_traits>
-#include <vector>
 
-namespace ECS {
+namespace compecs {
+
+
+
+
+
+
+
+
 
 // To be a component it must inherit a ComponentTag. Should have 0 overhead due to empty base
 // optimisation and it not relying on polymorphism at runtime.
@@ -20,7 +24,6 @@ struct ComponentTag {
 // something like x and y pos they cannot both be doubles since an archetype can't have multiple of
 // the same type. A type alias does not solve this since its just an alias not a different type. So
 // this allows creating a simple component like a X component that works like a given type (double)
-
 template <typename Tag, typename T>
 class BasicComponent : public ComponentTag {
    public:
@@ -64,4 +67,7 @@ class BasicComponent : public ComponentTag {
 template <typename T>
 concept Component = std::derived_from<std::remove_cvref_t<T>, ComponentTag>;
 
-}  // namespace ECS
+template <typename T>
+struct IsComponent : std::bool_constant<Component<T>> {};
+
+}  // namespace compecs
