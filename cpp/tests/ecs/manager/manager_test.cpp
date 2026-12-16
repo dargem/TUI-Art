@@ -219,4 +219,58 @@ TEST(Manager, QueriesReceiveResourcesInTheirOwnOrder) {
     EXPECT_FLOAT_EQ(total.sum, 26.0f);
 }
 
+namespace {
+struct Ticks {
+    int count{};
+    int callsSeen{-1};  // Total::calls when the tick ran
+};
+
+using Tick = decltype([](Ticks& ticks, const Total& total) {
+    ++ticks.count;
+    ticks.callsSeen = total.calls;
+});
+
+int noArgRuns{};
+using NoArgs = decltype([] { ++noArgRuns; });
+}  // namespace
+
+TEST(Manager, ResourceOnlyQueriesRunOncePerExecute) {
+    EXPECT_TRUE(detail::QueryInfo<Tick>::resourceOnly);
+    EXPECT_TRUE(detail::QueryInfo<NoArgs>::resourceOnly);
+    EXPECT_FALSE(detail::QueryInfo<TotalPositions>::resourceOnly);
+
+    Total total;
+    Ticks ticks;
+    noArgRuns = 0;
+    Manager<TypePack<PosVelTable, PosTable>, TypePack<Tick, NoArgs, TotalPositions>,
+            TypePack<Total, Ticks>>
+        manager{total, ticks};
+
+    manager.execute();
+    EXPECT_EQ(ticks.count, 1) << "Runs even with no entities";
+    EXPECT_EQ(noArgRuns, 1);
+
+    // Enough entities that each table is walked in more than one chunk
+    for (int i{}; i < 40; ++i) {
+        manager.push_entity(Pos{{}, 1}, Vel{});
+        manager.push_entity(Pos{{}, 1});
+    }
+    manager.execute();
+    EXPECT_EQ(ticks.count, 2) << "Once per execute, not per table, chunk or entity";
+    EXPECT_EQ(noArgRuns, 2);
+    EXPECT_EQ(ticks.callsSeen, 0) << "Runs before the queries that take components";
+    EXPECT_EQ(total.calls, 80);
+}
+
+TEST(Manager, ResourceOnlyQueriesMustComeFirst) {
+    EXPECT_TRUE(detail::resourceOnlyQueriesFirst<>());
+    EXPECT_TRUE((detail::resourceOnlyQueriesFirst<Tick, NoArgs, TotalPositions, SumPositions>()));
+    EXPECT_TRUE((detail::resourceOnlyQueriesFirst<Tick, NoArgs>())) << "All resource only";
+    EXPECT_TRUE((detail::resourceOnlyQueriesFirst<TotalPositions, SumPositions>()))
+        << "None resource only";
+
+    EXPECT_FALSE((detail::resourceOnlyQueriesFirst<TotalPositions, Tick>()));
+    EXPECT_FALSE((detail::resourceOnlyQueriesFirst<Tick, TotalPositions, NoArgs>()));
+}
+
 }  // namespace compecs

@@ -54,7 +54,25 @@ struct QueryInfo {
     // back together in that order gives the original parameter list
     static constexpr bool componentsFirst =
         std::is_same_v<ArgPack, typename PackConcat<Components, Resources>::type>;
+
+    // Touches no tables, so it runs once per execute rather than once per entity
+    static constexpr bool resourceOnly = std::is_same_v<Components, TypePack<>>;
 };
+
+// True when no resource only query comes after a query that takes components
+template <typename... Qs>
+consteval bool resourceOnlyQueriesFirst() {
+    // Trailing false so the array isn't empty when there are no queries
+    constexpr bool resourceOnly[]{QueryInfo<Qs>::resourceOnly..., false};
+    bool seenComponentQuery{};
+    for (bool isResourceOnly : resourceOnly) {
+        if (isResourceOnly && seenComponentQuery) {
+            return false;
+        }
+        seenComponentQuery = seenComponentQuery || !isResourceOnly;
+    }
+    return true;
+}
 }  // namespace detail
 
 // True when exactly one of the tables can hold an entity made of the components in CsPack.
@@ -77,14 +95,19 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
                   "A query must take all its components before any resources");
     static_assert((BoundedPacks<typename detail::QueryInfo<Qs>::Resources, TypePack<Rs...>> && ...),
                   "A query takes a resource the manager wasn't given");
+    static_assert(detail::resourceOnlyQueriesFirst<Qs...>(),
+                  "Resource only queries must be listed before queries that take components");
 
    public:
     Manager(Rs&... rs) : tables(), resources(rs...) {}
 
     /**
-     * @brief Goes through every table and executes queries
+     * @brief Runs resource only queries once, then goes through every table and executes the
+     * queries that take components. Resource only queries are listed first, so this matches the
+     * order queries were given in
      */
     void execute() {
+        (execute_resource_query(Qs{}), ...);
         // Should add some level of parallelization later
         std::apply([&](auto&... table) { (execute_table(table), ...); }, tables);
     }
@@ -117,6 +140,16 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
 
    private:
     /**
+     * @brief Calls a query that takes no components once with its resources, else no-op
+     */
+    template <typename Query>
+    void execute_resource_query(Query query) {
+        if constexpr (detail::QueryInfo<Query>::resourceOnly) {
+            std::apply(query, resources_for(typename detail::QueryInfo<Query>::Resources{}));
+        }
+    }
+
+    /**
      * @brief For a given table execute relevant queries on it
      *
      */
@@ -129,7 +162,9 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
             using Components = typename detail::QueryInfo<Query>::Components;
             using Resources = typename detail::QueryInfo<Query>::Resources;
 
-            if constexpr (BoundedPacks<Components, typename Table::ComponentTypePack>) {
+            // Resource only queries already ran in execute, and every table would match them
+            if constexpr (!detail::QueryInfo<Query>::resourceOnly &&
+                          BoundedPacks<Components, typename Table::ComponentTypePack>) {
                 // execute the function else no-op
                 auto zipped = table.template columns<Components>() | std::views::drop(start) |
                               std::views::take(end - start);
