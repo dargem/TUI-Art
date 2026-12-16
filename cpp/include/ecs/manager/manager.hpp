@@ -48,15 +48,18 @@ consteval std::size_t matchingTableIndex() {
 template <typename CsPack, typename... Tables>
 concept HasOneMatchingTable = detail::MatchingTableCount<CsPack, Tables...> == 1;
 
-template <typename T, typename Q>
+template <typename T, typename Q, typename R>
 class Manager {
     static_assert(false, "Improper instantiation of manager");
 };
 
-template <typename... Ts, typename... Qs>
-    requires((HasComponentTypePack<Ts> && ...))
-class Manager<TypePack<Ts...>, TypePack<Qs...>> {
+// Tables, Queries & Resources, Resources cannot be components
+template <typename... Ts, typename... Qs, typename... Rs>
+    requires((HasComponentTypePack<Ts> && ...) && (!Component<Rs> && ...))
+class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
    public:
+    Manager(Rs&... rs) : tables(), resources(rs...) {}
+
     /**
      * @brief Goes through every table and executes queries
      */
@@ -102,6 +105,10 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>> {
         // Executes query for range between start and non inclusive end
         auto execute_query = []<typename Table, typename Query>(Table& table, Query query,
                                                                 size_t start, size_t end) {
+            using DecayedArgPack = typename FunctionInfo<Query>::DecayedArgPack;
+            using Components = PackFilter<IsComponent, DecayedArgPack>::Result;
+            using Resources = PackFilter<IsNotComponent, DecayedArgPack>::Result;
+
             if constexpr (BoundedPacks<typename FunctionInfo<Query>::DecayedArgPack,
                                        typename Table::ComponentTypePack>) {
                 // execute the function else no-op
@@ -125,6 +132,7 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>> {
     }
 
     std::tuple<Ts...> tables;
+    std::tuple<Rs&...> resources;  // The manager does not own resources
 };
 
 }  // namespace compecs

@@ -49,7 +49,7 @@ TEST(Manager, PushEntityGoesToMatchingTable) {
     posSum = 0;
     posCount = 0;
     posVelCount = 0;
-    Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>> manager;
+    Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>, TypePack<>> manager;
 
     auto first = manager.push_entity(Pos{{}, 1}, Vel{{}, 5});
     auto second = manager.push_entity(Vel{{}, 5}, Pos{{}, 2});  // any order
@@ -68,7 +68,7 @@ TEST(Manager, PushEntityGoesToMatchingTable) {
 }
 
 TEST(Manager, PushEntityRequiresExactlyOneMatchingTable) {
-    using M = Manager<TypePack<PosVelTable, PosTable>, TypePack<>>;
+    using M = Manager<TypePack<PosVelTable, PosTable>, TypePack<>, TypePack<>>;
     EXPECT_TRUE((CanPush<M, Pos, Vel>));
     EXPECT_TRUE((CanPush<M, Vel, Pos>));
     EXPECT_TRUE((CanPush<M, Pos>));
@@ -78,13 +78,13 @@ TEST(Manager, PushEntityRequiresExactlyOneMatchingTable) {
     EXPECT_FALSE((CanPush<M, Pos, Pos>)) << "Duplicate components can't match a table";
 
     using Ambiguous =
-        Manager<TypePack<ArchetypeTable<Pos, Vel>, ArchetypeTable<Vel, Pos>>, TypePack<>>;
+        Manager<TypePack<ArchetypeTable<Pos, Vel>, ArchetypeTable<Vel, Pos>>, TypePack<>, TypePack<>>;
     EXPECT_FALSE((CanPush<Ambiguous, Pos, Vel>)) << "Two tables match, so it's ambiguous";
 }
 
 TEST(Manager, EraseEntityRemovesOnlyThatEntity) {
     resetCounters();
-    Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>> manager;
+    Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>, TypePack<>> manager;
 
     auto a = manager.push_entity(Pos{{}, 1}, Vel{});
     auto b = manager.push_entity(Pos{{}, 2}, Vel{});
@@ -107,7 +107,7 @@ TEST(Manager, EraseEntityRemovesOnlyThatEntity) {
 
 TEST(Manager, EraseEntityUsesTheHandlesTable) {
     resetCounters();
-    Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>> manager;
+    Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>, TypePack<>> manager;
 
     // Both get ID 0, but in different tables
     auto posVel = manager.push_entity(Pos{{}, 1}, Vel{});
@@ -124,7 +124,7 @@ TEST(Manager, EraseEntityUsesTheHandlesTable) {
 
 TEST(Manager, EraseEntityRejectsStaleHandles) {
     resetCounters();
-    Manager<TypePack<PosTable>, TypePack<SumPositions>> manager;
+    Manager<TypePack<PosTable>, TypePack<SumPositions>, TypePack<>> manager;
 
     auto a = manager.push_entity(Pos{{}, 1});
     EXPECT_TRUE(manager.erase_entity(a));
@@ -143,7 +143,7 @@ TEST(Manager, EraseEntityRejectsStaleHandles) {
 }
 
 TEST(Manager, EraseEntityRequiresHandleForOneOfItsTables) {
-    using M = Manager<TypePack<PosVelTable, PosTable>, TypePack<>>;
+    using M = Manager<TypePack<PosVelTable, PosTable>, TypePack<>, TypePack<>>;
     EXPECT_TRUE((CanErase<M, EntityHandle<PosVelTable>>));
     EXPECT_TRUE((CanErase<M, EntityHandle<PosTable>>));
 
@@ -152,7 +152,7 @@ TEST(Manager, EraseEntityRequiresHandleForOneOfItsTables) {
         << "Vel+Pos is a different table type than Pos+Vel";
     EXPECT_FALSE((CanErase<M, PosTable>)) << "Only handles can be erased";
 
-    using Duplicated = Manager<TypePack<PosTable, PosTable>, TypePack<>>;
+    using Duplicated = Manager<TypePack<PosTable, PosTable>, TypePack<>, TypePack<>>;
     EXPECT_FALSE((CanErase<Duplicated, EntityHandle<PosTable>>)) << "Ambiguous which table";
 }
 
