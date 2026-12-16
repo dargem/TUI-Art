@@ -39,11 +39,10 @@ TEST(Manager, PushEntityGoesToMatchingTable) {
     posSum = 0;
     posCount = 0;
     posVelCount = 0;
-    Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>>
-        manager;
+    Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>> manager;
 
-    EntityHandle first = manager.push_entity(Pos{{}, 1}, Vel{{}, 5});
-    EntityHandle second = manager.push_entity(Vel{{}, 5}, Pos{{}, 2});  // any order
+    auto first = manager.push_entity(Pos{{}, 1}, Vel{{}, 5});
+    auto second = manager.push_entity(Vel{{}, 5}, Pos{{}, 2});  // any order
     Pos lvalue{{}, 10};
     EntityHandle third = manager.push_entity(lvalue);  // lvalues work too
 
@@ -68,7 +67,8 @@ TEST(Manager, PushEntityRequiresExactlyOneMatchingTable) {
     EXPECT_FALSE((CanPush<M, Pos, Vel, Unused>)) << "No table holds all three";
     EXPECT_FALSE((CanPush<M, Pos, Pos>)) << "Duplicate components can't match a table";
 
-    using Ambiguous = Manager<TypePack<ArchetypeTable<Pos, Vel>, ArchetypeTable<Vel, Pos>>, TypePack<>>;
+    using Ambiguous =
+        Manager<TypePack<ArchetypeTable<Pos, Vel>, ArchetypeTable<Vel, Pos>>, TypePack<>>;
     EXPECT_FALSE((CanPush<Ambiguous, Pos, Vel>)) << "Two tables match, so it's ambiguous";
 }
 

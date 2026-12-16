@@ -17,7 +17,9 @@ using ID = uint32_t;
 
 // Returned by ArchetypeTable::pushBack to refer to one entity. It goes stale once that entity is
 // erased, even if a later pushBack reuses the same ID, so a stale handle can't touch the new entity
+template <typename T>  // Where T is table's type
 struct EntityHandle {
+    using TableType = T;
     ID id{};
     ID validityID{};
 
@@ -36,9 +38,9 @@ class ArchetypeTable {
     template <typename... Args>
         requires(Component<Args> && ...) &&
                 IsPermutationPacks<TypePack<Cs...>, TypePack<std::remove_cvref_t<Args>...>>
-    [[nodiscard]] EntityHandle pushBack(Args&&... components) {
+    [[nodiscard]] EntityHandle<ArchetypeTable<Cs...>> pushBack(Args&&... components) {
         const ID id = getFreeSlot();
-        const EntityHandle handle{id, metadata[dataIndices[id]].validityID};
+        const EntityHandle<ArchetypeTable<Cs...>> handle{id, metadata[dataIndices[id]].validityID};
 
         auto pushBack = [&](auto&& component) {
             using C = std::remove_cvref_t<decltype(component)>;
@@ -50,7 +52,7 @@ class ArchetypeTable {
     }
 
     // True if the handle's entity is still in the table, false once it has been erased
-    [[nodiscard]] bool isValid(EntityHandle handle) const {
+    [[nodiscard]] bool isValid(EntityHandle<ArchetypeTable<Cs...>> handle) const {
         if (handle.id >= dataIndices.size()) {
             return false;
         }
@@ -60,7 +62,7 @@ class ArchetypeTable {
 
     // Remove an entity, does a swap and pop. Returns false and changes nothing if the handle is
     // stale, ie its entity was already erased (even if the ID has since been reused)
-    bool erase(EntityHandle handle) {
+    bool erase(EntityHandle<ArchetypeTable<Cs...>> handle) {
         if (!isValid(handle)) {
             return false;
         }
@@ -115,7 +117,6 @@ class ArchetypeTable {
             return this->template columns<CSearch...>();
         }(Pack{});
     }
-
 
     size_t size() const { return std::get<0>(data).size(); }
 

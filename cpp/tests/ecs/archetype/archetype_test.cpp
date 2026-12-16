@@ -106,8 +106,8 @@ TEST(ArchetypeTable, StaleHandleCannotEraseReusedID) {
 
 TEST(ArchetypeTable, HandleFromAnotherTableSizeIsInvalid) {
     ArchetypeTable<IntComponent, FloatComponent> table;
-    EXPECT_FALSE(table.isValid(EntityHandle{5, 0}));
-    EXPECT_FALSE(table.erase(EntityHandle{5, 0}));
+    EXPECT_FALSE(table.isValid(EntityHandle<decltype(table)>{5, 0}));
+    EXPECT_FALSE(table.erase(EntityHandle<decltype(table)>{5, 0}));
 }
 
 TEST(ArchetypeTable, SingleComponentColumnsStillWorks) {

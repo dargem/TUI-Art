@@ -69,14 +69,26 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>> {
      * @brief Adds an entity to the one table whose components are exactly Cs, in any order.
      * Doesn't compile if no table, or more than one table, has exactly those components.
      *
-     * @return handle to the entity within that table
+     * @return EntityHandle templated to the relevant table
      */
     template <Component... Cs>
         requires HasOneMatchingTable<TypePack<std::remove_cvref_t<Cs>...>, Ts...>
-    EntityHandle push_entity(Cs&&... cs) {
+    auto push_entity(Cs&&... cs) {
         constexpr std::size_t index =
             detail::matchingTableIndex<TypePack<std::remove_cvref_t<Cs>...>, Ts...>();
         return std::get<index>(tables).pushBack(std::forward<Cs>(cs)...);
+    }
+
+    /**
+     * @brief Adds an entity to the one table whose components are exactly Cs, in any order.
+     * Doesn't compile if no table, or more than one table, has exactly those components.
+     *
+     * @return EntityHandle templated to the relevant table
+     */
+    template <typename T>
+        requires T::TableType
+    bool erase_entity(T entity_handle) {
+        return std::get<T::TableType>(tables).erase(entity_handle);
     }
 
    private:
