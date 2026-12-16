@@ -80,15 +80,15 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>> {
     }
 
     /**
-     * @brief Adds an entity to the one table whose components are exactly Cs, in any order.
-     * Doesn't compile if no table, or more than one table, has exactly those components.
+     * @brief Removes the entity a handle refers to from its table. Doesn't compile unless the
+     * handle's table type appears exactly once in this manager.
      *
-     * @return EntityHandle templated to the relevant table
+     * @return true if the entity was erased, false if the handle was stale (already erased)
      */
-    template <typename T>
-        requires T::TableType
-    bool erase_entity(T entity_handle) {
-        return std::get<T::TableType>(tables).erase(entity_handle);
+    template <typename Table>
+        requires((std::is_same_v<Table, Ts> + ...) == 1)
+    bool erase_entity(EntityHandle<Table> entity_handle) {
+        return std::get<Table>(tables).erase(entity_handle);
     }
 
    private:
