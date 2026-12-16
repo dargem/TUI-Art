@@ -156,4 +156,67 @@ TEST(Manager, EraseEntityRequiresHandleForOneOfItsTables) {
     EXPECT_FALSE((CanErase<Duplicated, EntityHandle<PosTable>>)) << "Ambiguous which table";
 }
 
+namespace {
+// Resources: plain types the manager holds references to and hands to queries
+struct Total {
+    float sum{};
+    int calls{};
+};
+struct Scale {
+    float factor{1};
+};
+
+using TotalPositions = decltype([](const Pos& p, Total& total) {
+    total.sum += p.value;
+    ++total.calls;
+});
+// Resources asked for in a different order than the manager was given them
+using ScaledPosVel = decltype([](Pos& p, const Vel& v, const Scale& scale, Total& total) {
+    p.value += v.value * scale.factor;
+    ++total.calls;
+});
+}  // namespace
+
+TEST(Manager, QueryInfoSplitsComponentsFromResources) {
+    using Info = detail::QueryInfo<ScaledPosVel>;
+    EXPECT_TRUE((std::is_same_v<Info::Components, TypePack<Pos, Vel>>));
+    EXPECT_TRUE((std::is_same_v<Info::Resources, TypePack<Scale, Total>>));
+    EXPECT_TRUE(Info::componentsFirst);
+
+    EXPECT_TRUE(detail::QueryInfo<SumPositions>::componentsFirst) << "No resources is fine";
+    EXPECT_TRUE(detail::QueryInfo<decltype([](Total&) {})>::componentsFirst)
+        << "No components is fine";
+    EXPECT_FALSE(detail::QueryInfo<decltype([](Total&, const Pos&) {})>::componentsFirst);
+    EXPECT_FALSE(detail::QueryInfo<decltype([](const Pos&, Total&, const Vel&) {})>::componentsFirst);
+}
+
+TEST(Manager, QueriesReceiveResources) {
+    Total total;
+    Manager<TypePack<PosVelTable, PosTable>, TypePack<TotalPositions>, TypePack<Total>> manager{
+        total};
+
+    manager.push_entity(Pos{{}, 1}, Vel{});
+    manager.push_entity(Pos{{}, 2});
+    manager.execute();
+
+    EXPECT_EQ(total.calls, 2) << "Runs once per Pos entity across both tables";
+    EXPECT_FLOAT_EQ(total.sum, 3.0f) << "Writes go to the caller's resource, not a copy";
+}
+
+TEST(Manager, QueriesReceiveResourcesInTheirOwnOrder) {
+    Total total;
+    Scale scale{.factor = 10};
+    Manager<TypePack<PosVelTable, PosTable>, TypePack<ScaledPosVel, TotalPositions>,
+            TypePack<Total, Scale>>
+        manager{total, scale};
+
+    manager.push_entity(Pos{{}, 1}, Vel{{}, 2});
+    manager.push_entity(Pos{{}, 5});
+    manager.execute();
+
+    // ScaledPosVel moves the Pos+Vel entity to 1 + 2 * 10 = 21 before TotalPositions reads it
+    EXPECT_EQ(total.calls, 3);
+    EXPECT_FLOAT_EQ(total.sum, 26.0f);
+}
+
 }  // namespace compecs

@@ -41,6 +41,20 @@ consteval std::size_t matchingTableIndex() {
     }
     return i;
 }
+
+// Splits a query's parameters into components (read from tables) and resources (given to the
+// manager), e.g. [](Pos&, const Vel&, Clock&) has components <Pos, Vel> and resources <Clock>
+template <typename Query>
+struct QueryInfo {
+    using ArgPack = typename FunctionInfo<Query>::DecayedArgPack;
+    using Components = PackFilter<IsComponent, ArgPack>::Result;
+    using Resources = PackFilter<IsNotComponent, ArgPack>::Result;
+
+    // Every component parameter comes before every resource parameter, i.e. putting the split
+    // back together in that order gives the original parameter list
+    static constexpr bool componentsFirst =
+        std::is_same_v<ArgPack, typename PackConcat<Components, Resources>::type>;
+};
 }  // namespace detail
 
 // True when exactly one of the tables can hold an entity made of the components in CsPack.
@@ -57,6 +71,13 @@ class Manager {
 template <typename... Ts, typename... Qs, typename... Rs>
     requires((HasComponentTypePack<Ts> && ...) && (!Component<Rs> && ...))
 class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
+    static_assert(IsUniquePackTypes<TypePack<Rs...>>,
+                  "Each resource type can only be given to a manager once");
+    static_assert((detail::QueryInfo<Qs>::componentsFirst && ...),
+                  "A query must take all its components before any resources");
+    static_assert((BoundedPacks<typename detail::QueryInfo<Qs>::Resources, TypePack<Rs...>> && ...),
+                  "A query takes a resource the manager wasn't given");
+
    public:
     Manager(Rs&... rs) : tables(), resources(rs...) {}
 
@@ -103,21 +124,30 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
         requires HasComponentTypePack<T>
     void execute_table(T& table) {
         // Executes query for range between start and non inclusive end
-        auto execute_query = []<typename Table, typename Query>(Table& table, Query query,
-                                                                size_t start, size_t end) {
-            using DecayedArgPack = typename FunctionInfo<Query>::DecayedArgPack;
-            using Components = PackFilter<IsComponent, DecayedArgPack>::Result;
-            using Resources = PackFilter<IsNotComponent, DecayedArgPack>::Result;
+        auto execute_query = [this]<typename Table, typename Query>(Table& table, Query query,
+                                                                    size_t start, size_t end) {
+            using Components = typename detail::QueryInfo<Query>::Components;
+            using Resources = typename detail::QueryInfo<Query>::Resources;
 
-            if constexpr (BoundedPacks<typename FunctionInfo<Query>::DecayedArgPack,
-                                       typename Table::ComponentTypePack>) {
+            if constexpr (BoundedPacks<Components, typename Table::ComponentTypePack>) {
                 // execute the function else no-op
-                auto zipped =
-                    table.template columns<typename FunctionInfo<Query>::DecayedArgPack>() |
-                    std::views::drop(start) | std::views::take(end - start);
+                auto zipped = table.template columns<Components>() | std::views::drop(start) |
+                              std::views::take(end - start);
+                auto query_resources = resources_for(Resources{});
 
+                // Components come first in the query's parameters, so resources go on the end.
+                // Unpacks both tuples in place rather than tuple_cat, which would copy components
+                // when given a tuple of values (for_each checks the view's value type too)
                 std::ranges::for_each(zipped, [&](auto&& tuple) {
-                    std::apply(query, std::forward<decltype(tuple)>(tuple));
+                    std::apply(
+                        [&](auto&&... components) {
+                            std::apply(
+                                [&](auto&... rs) {
+                                    query(std::forward<decltype(components)>(components)..., rs...);
+                                },
+                                query_resources);
+                        },
+                        std::forward<decltype(tuple)>(tuple));
                 });
             }
         };
@@ -129,6 +159,14 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
         }
 
         (execute_query(table, Qs{}, i, num_elements), ...);
+    }
+
+    /**
+     * @brief References to the resources a query asked for, in the order it asked for them
+     */
+    template <typename... Rq>
+    std::tuple<Rq&...> resources_for(TypePack<Rq...>) {
+        return {std::get<Rq&>(resources)...};
     }
 
     std::tuple<Ts...> tables;
