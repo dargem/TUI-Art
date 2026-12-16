@@ -93,6 +93,22 @@ class ArchetypeTable {
         return true;
     }
 
+    // One component of the handle's entity. The handle must be valid. The reference is invalidated
+    // by the next pushBack (the column may reallocate) or erase (another entity may move into it)
+    template <Component C>
+        requires OneOfPack<C, TypePack<Cs...>>
+    [[nodiscard]] C& get(EntityHandle<ArchetypeTable<Cs...>> handle) {
+        assert(isValid(handle) && "get called with a stale handle");
+        return std::get<std::vector<C>>(data)[dataIndices[handle.id]];
+    }
+
+    template <Component C>
+        requires OneOfPack<C, TypePack<Cs...>>
+    [[nodiscard]] const C& get(EntityHandle<ArchetypeTable<Cs...>> handle) const {
+        assert(isValid(handle) && "get called with a stale handle");
+        return std::get<std::vector<C>>(data)[dataIndices[handle.id]];
+    }
+
     // get an unordered vector of a specific component type
     template <Component C>
         requires OneOfPack<C, TypePack<Cs...>>

@@ -98,6 +98,10 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
     static_assert(detail::resourceOnlyQueriesFirst<Qs...>(),
                   "Resource only queries must be listed before queries that take components");
 
+    // True when Table appears exactly once, so a handle to it unambiguously names one table
+    template <typename Table>
+    static constexpr bool OwnsTable = (std::is_same_v<Table, Ts> + ... + 0) == 1;
+
    public:
     Manager(Rs&... rs) : tables(), resources(rs...) {}
 
@@ -133,9 +137,35 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
      * @return true if the entity was erased, false if the handle was stale (already erased)
      */
     template <typename Table>
-        requires((std::is_same_v<Table, Ts> + ...) == 1)
+        requires OwnsTable<Table>
     bool erase_entity(EntityHandle<Table> entity_handle) {
         return std::get<Table>(tables).erase(entity_handle);
+    }
+
+    /**
+     * @brief True if the handle's entity is still alive, false once it has been erased
+     */
+    template <typename Table>
+        requires OwnsTable<Table>
+    [[nodiscard]] bool is_valid(EntityHandle<Table> entity_handle) const {
+        return std::get<Table>(tables).isValid(entity_handle);
+    }
+
+    /**
+     * @brief One component of the handle's entity, e.g. manager.get<Pos>(handle). Doesn't compile
+     * if the handle's table has no C. The handle must be valid (asserted), check is_valid first if
+     * it might not be. The reference is invalidated by the next push_entity or erase_entity
+     */
+    template <Component C, typename Table>
+        requires OwnsTable<Table> && OneOfPack<C, typename Table::ComponentTypePack>
+    [[nodiscard]] C& get(EntityHandle<Table> entity_handle) {
+        return std::get<Table>(tables).template get<C>(entity_handle);
+    }
+
+    template <Component C, typename Table>
+        requires OwnsTable<Table> && OneOfPack<C, typename Table::ComponentTypePack>
+    [[nodiscard]] const C& get(EntityHandle<Table> entity_handle) const {
+        return std::get<Table>(tables).template get<C>(entity_handle);
     }
 
    private:

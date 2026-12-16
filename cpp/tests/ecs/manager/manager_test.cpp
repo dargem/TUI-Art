@@ -38,6 +38,10 @@ concept CanPush = requires(M m, Cs... cs) { m.push_entity(cs...); };
 template <typename M, typename H>
 concept CanErase = requires(M m, H h) { m.erase_entity(h); };
 
+// true if get<C> accepts this handle type
+template <typename M, typename C, typename H>
+concept CanGet = requires(M m, H h) { m.template get<C>(h); };
+
 void resetCounters() {
     posSum = 0;
     posCount = 0;
@@ -271,6 +275,71 @@ TEST(Manager, ResourceOnlyQueriesMustComeFirst) {
 
     EXPECT_FALSE((detail::resourceOnlyQueriesFirst<TotalPositions, Tick>()));
     EXPECT_FALSE((detail::resourceOnlyQueriesFirst<Tick, TotalPositions, NoArgs>()));
+}
+
+TEST(Manager, GetReadsAndWritesTheHandlesEntity) {
+    Manager<TypePack<PosVelTable, PosTable>, TypePack<>, TypePack<>> manager;
+
+    // Both get ID 0, but in different tables
+    auto posVel = manager.push_entity(Pos{{}, 1}, Vel{{}, 2});
+    auto pos = manager.push_entity(Pos{{}, 3});
+    ASSERT_EQ(posVel.id, pos.id);
+
+    EXPECT_FLOAT_EQ(manager.get<Pos>(posVel).value, 1.0f);
+    EXPECT_FLOAT_EQ(manager.get<Vel>(posVel).value, 2.0f);
+    EXPECT_FLOAT_EQ(manager.get<Pos>(pos).value, 3.0f) << "Same ID, different table";
+
+    manager.get<Pos>(pos).value = 30;
+    EXPECT_FLOAT_EQ(manager.get<Pos>(pos).value, 30.0f);
+    EXPECT_FLOAT_EQ(manager.get<Pos>(posVel).value, 1.0f) << "Write only reaches its own entity";
+
+    const auto& constManager = manager;
+    EXPECT_FLOAT_EQ(constManager.get<Pos>(pos).value, 30.0f);
+}
+
+TEST(Manager, GetSeesChangesMadeByQueries) {
+    Total total;
+    Scale scale{.factor = 10};
+    Manager<TypePack<PosVelTable>, TypePack<ScaledPosVel>, TypePack<Scale, Total>> manager{scale,
+                                                                                           total};
+
+    auto a = manager.push_entity(Pos{{}, 1}, Vel{{}, 2});
+    auto b = manager.push_entity(Pos{{}, 5}, Vel{{}, 1});
+    ASSERT_TRUE(manager.erase_entity(a));  // b moves into a's old row
+    manager.execute();
+
+    EXPECT_FLOAT_EQ(manager.get<Pos>(b).value, 15.0f);
+}
+
+TEST(Manager, IsValidTracksErasure) {
+    Manager<TypePack<PosVelTable, PosTable>, TypePack<>, TypePack<>> manager;
+    auto a = manager.push_entity(Pos{});
+    EXPECT_TRUE(manager.is_valid(a));
+
+    ASSERT_TRUE(manager.erase_entity(a));
+    EXPECT_FALSE(manager.is_valid(a));
+
+    auto reused = manager.push_entity(Pos{});
+    ASSERT_EQ(reused.id, a.id);
+    EXPECT_FALSE(manager.is_valid(a)) << "A reused ID doesn't revive the old handle";
+    EXPECT_TRUE(manager.is_valid(reused));
+    EXPECT_DEBUG_DEATH((void)manager.get<Pos>(a), "stale handle")
+        << "Reading through a stale handle would give the reused entity's data";
+}
+
+TEST(Manager, GetRequiresTheComponentAndOneOfItsTables) {
+    using M = Manager<TypePack<PosVelTable, PosTable>, TypePack<>, TypePack<>>;
+    EXPECT_TRUE((CanGet<M, Pos, EntityHandle<PosVelTable>>));
+    EXPECT_TRUE((CanGet<M, Vel, EntityHandle<PosVelTable>>));
+    EXPECT_TRUE((CanGet<M, Pos, EntityHandle<PosTable>>));
+
+    EXPECT_FALSE((CanGet<M, Vel, EntityHandle<PosTable>>)) << "Pos only entities have no Vel";
+    EXPECT_FALSE((CanGet<M, Unused, EntityHandle<PosVelTable>>));
+    EXPECT_FALSE((CanGet<M, Pos, EntityHandle<ArchetypeTable<Pos, Unused>>>))
+        << "Manager has no Pos+Unused table";
+
+    using Duplicated = Manager<TypePack<PosTable, PosTable>, TypePack<>, TypePack<>>;
+    EXPECT_FALSE((CanGet<Duplicated, Pos, EntityHandle<PosTable>>)) << "Ambiguous which table";
 }
 
 }  // namespace compecs

@@ -120,4 +120,24 @@ TEST(ArchetypeTable, SingleComponentColumnsStillWorks) {
     }
 }
 
+TEST(ArchetypeTable, GetFollowsEntityThroughSwapPop) {
+    ArchetypeTable<IntComponent, FloatComponent> table;
+    auto a = table.pushBack(IntComponent{{}, 1}, FloatComponent{{}, 1.5f});
+    auto b = table.pushBack(IntComponent{{}, 2}, FloatComponent{{}, 2.5f});
+    auto c = table.pushBack(IntComponent{{}, 3}, FloatComponent{{}, 3.5f});
+
+    EXPECT_EQ(table.get<IntComponent>(b).value, 2);
+    EXPECT_FLOAT_EQ(table.get<FloatComponent>(b).value, 2.5f);
+
+    // c is the last row, so erasing a moves c into a's old row
+    ASSERT_TRUE(table.erase(a));
+    EXPECT_EQ(table.get<IntComponent>(c).value, 3);
+    EXPECT_FLOAT_EQ(table.get<FloatComponent>(c).value, 3.5f);
+    EXPECT_EQ(table.get<IntComponent>(b).value, 2);
+
+    table.get<IntComponent>(c).value = 30;
+    const auto& constTable = table;
+    EXPECT_EQ(constTable.get<IntComponent>(c).value, 30);
+}
+
 }  // namespace compecs
