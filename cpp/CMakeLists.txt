@@ -6,6 +6,9 @@ project(TUI-Art-Cpp VERSION 1.0)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
+# Emit compile_commands.json so clangd picks up the real flags (incl. -std=c++23)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 # Include directories
 include_directories(include)
 
