@@ -16,6 +16,7 @@
 #include "tui/ansi/ansi_printer.hpp"
 #include "tui/backend.hpp"
 
+using compecs::TypePack;
 using setup::AppLogger;
 using tui::TerminalBackend;
 using tui::TerminalDimension;
@@ -37,6 +38,10 @@ void signalHandler(int) {
 }
 
 int main() {
+    auto manager = compecs::Manager<TypePack<>,     // Tables
+                                    TypePack<>,     // Queries
+                                    TypePack<>>();  // Resources
+
     // 1. Setup
     std::signal(SIGINT, signalHandler);
 
