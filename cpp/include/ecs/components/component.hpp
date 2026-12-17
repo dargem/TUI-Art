@@ -23,7 +23,7 @@ class BasicComponent : public ComponentTag {
 
     BasicComponent(T val) : val{val} {}
     BasicComponent() : val{T{}} {}
-    operator T() const { return val; }
+    // No operator T() const as well, it would be ambiguous with const T& when reading a const one
     operator T&() { return val; }
     operator const T&() const { return val; }
     // Returns a comparison category object

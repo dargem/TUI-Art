@@ -1,0 +1,208 @@
+#include <cstddef>
+#include <cstdint>
+#include <type_traits>
+#include <vector>
+
+#include "ecs/archetype/archetype.hpp"
+#include "ecs/components/component.hpp"
+#include "ecs/lanes/lanes.hpp"
+#include "ecs/manager/manager.hpp"
+#include "ecs/query/query.hpp"
+#include "ecs/simd/traits.hpp"
+#include "ecs/utils/packs.hpp"
+#include "gtest/gtest.h"
+
+namespace compecs {
+
+namespace {
+struct X : BasicComponent<X, float> {
+    using BasicComponent::BasicComponent;
+};
+struct DX : BasicComponent<DX, float> {
+    using BasicComponent::BasicComponent;
+};
+struct Id : BasicComponent<Id, int32_t> {
+    using BasicComponent::BasicComponent;
+};
+// Not a lane component, a table holding it can still run lane queries on its other columns
+struct Label : ComponentTag {
+    int value{};
+};
+
+struct Step {
+    float size{};
+};
+struct Seen {
+    std::size_t elements{};
+    int wideCalls{};
+    int scalarCalls{};
+};
+struct Sum {
+    float total{};
+};
+struct SumBeforeMoving {
+    float total{};
+};
+
+// Full width lanes per call
+constexpr std::size_t WIDTH = Lanes<X>::ELEMENTS;
+
+struct Integrate {
+    template <typename S>
+    static void execute(Lanes<X, S>& x, const Lanes<DX, S>& dx, const Step& step) {
+        x += dx * FloatVec<S>::splat(step.size);
+    }
+};
+
+// A non static execute. Takes DX by value, so its change must not reach the table
+struct CountElements {
+    template <typename S>
+    void execute(const Lanes<X, S>&, Lanes<DX, S> dx, Seen& seen) {
+        dx += FloatVec<S>::splat(100.0f);
+        seen.elements += Lanes<X, S>::ELEMENTS;
+        if constexpr (std::is_same_v<S, simd_traits::Scalar>) {
+            ++seen.scalarCalls;
+        } else {
+            ++seen.wideCalls;
+        }
+    }
+};
+
+struct BumpIds {
+    template <typename S>
+    static void execute(Lanes<Id, S>& id) {
+        id += Int32Vec<S>::splat(1);
+    }
+};
+
+using SumX = decltype([](const X& x, Sum& sum) { sum.total += x; });
+
+using MovingTable = ArchetypeTable<X, DX, Label>;
+using StillTable = ArchetypeTable<X>;
+}  // namespace
+
+TEST(LaneQuery, RecognisedByTemplatedExecute) {
+    EXPECT_TRUE(LaneQuery<Integrate>);
+    EXPECT_TRUE(LaneQuery<CountElements>);
+    EXPECT_FALSE(LaneQuery<SumX>);
+
+    using Info = detail::QueryInfo<Integrate>;
+    EXPECT_TRUE(Info::isLane);
+    EXPECT_FALSE(Info::resourceOnly);
+    EXPECT_TRUE(Info::componentsFirst);
+    EXPECT_TRUE((std::is_same_v<Info::Components, TypePack<X, DX>>));
+    EXPECT_TRUE((std::is_same_v<Info::Resources, TypePack<Step>>));
+    EXPECT_FALSE(detail::QueryInfo<SumX>::isLane);
+}
+
+TEST(LaneQuery, WritesBackOnlyNonConstReferences) {
+    EXPECT_TRUE(detail::WritesBack<Lanes<X>&>);
+    EXPECT_FALSE(detail::WritesBack<const Lanes<X>&>);
+    EXPECT_FALSE(detail::WritesBack<Lanes<X>>);
+}
+
+TEST(LaneQuery, RunsFullWidthThenTheRemainder) {
+    Step step{.size = 0.5f};
+    Manager<TypePack<MovingTable, StillTable>, TypePack<Integrate>, TypePack<Step>> manager{step};
+
+    // Several full width calls plus a remainder
+    const std::size_t count = 3 * WIDTH + 3;
+    std::vector<EntityHandle<MovingTable>> moving;
+    for (std::size_t i{}; i < count; ++i) {
+        moving.push_back(manager.push_entity(X{static_cast<float>(i)}, DX{2.0f}, Label{}));
+    }
+    auto still = manager.push_entity(X{7.0f});
+
+    manager.execute();
+
+    for (std::size_t i{}; i < count; ++i) {
+        EXPECT_FLOAT_EQ(manager.get<X>(moving[i]), static_cast<float>(i) + 1.0f) << "entity " << i;
+        EXPECT_FLOAT_EQ(manager.get<DX>(moving[i]), 2.0f) << "const lanes aren't stored back";
+    }
+    EXPECT_FLOAT_EQ(manager.get<X>(still), 7.0f) << "A table without DX doesn't match";
+}
+
+TEST(LaneQuery, CoversEveryEntityExactlyOnce) {
+    Seen seen;
+    Manager<TypePack<MovingTable>, TypePack<CountElements>, TypePack<Seen>> manager{seen};
+
+    const std::size_t count = 2 * WIDTH + 1;
+    std::vector<EntityHandle<MovingTable>> handles;
+    for (std::size_t i{}; i < count; ++i) {
+        handles.push_back(manager.push_entity(X{}, DX{1.0f}, Label{}));
+    }
+    manager.execute();
+
+    EXPECT_EQ(seen.elements, count);
+    if constexpr (WIDTH > 1) {
+        EXPECT_EQ(seen.wideCalls, 2);
+        EXPECT_EQ(seen.scalarCalls, 1);
+    } else {
+        // No SIMD compiled in, so the full width lanes are the scalar ones
+        EXPECT_EQ(seen.scalarCalls, static_cast<int>(count));
+    }
+
+    for (const auto& handle : handles) {
+        EXPECT_FLOAT_EQ(manager.get<DX>(handle), 1.0f) << "Lanes taken by value aren't stored back";
+    }
+}
+
+TEST(LaneQuery, IntegerLanes) {
+    Manager<TypePack<ArchetypeTable<Id>>, TypePack<BumpIds>, TypePack<>> manager;
+    const std::size_t count = WIDTH + 2;
+    std::vector<EntityHandle<ArchetypeTable<Id>>> handles;
+    for (std::size_t i{}; i < count; ++i) {
+        handles.push_back(manager.push_entity(Id{static_cast<int32_t>(i) * 10}));
+    }
+    manager.execute();
+    manager.execute();
+
+    for (std::size_t i{}; i < count; ++i) {
+        EXPECT_EQ(static_cast<int32_t>(manager.get<Id>(handles[i])),
+                  static_cast<int32_t>(i) * 10 + 2);
+    }
+}
+
+TEST(LaneQuery, RunsInOrderWithLambdaQueries) {
+    Step step{.size = 1.0f};
+    SumBeforeMoving before;
+    Sum after;
+    using SumBefore = decltype([](const X& x, SumBeforeMoving& sum) { sum.total += x; });
+    Manager<TypePack<MovingTable, StillTable>, TypePack<SumBefore, Integrate, SumX>,
+            TypePack<Step, SumBeforeMoving, Sum>>
+        manager{step, before, after};
+
+    const std::size_t count = WIDTH + 1;
+    for (std::size_t i{}; i < count; ++i) {
+        (void)manager.push_entity(X{1.0f}, DX{2.0f}, Label{});
+    }
+    (void)manager.push_entity(X{5.0f});
+
+    manager.execute();
+
+    // Each query finishes over every table before the next starts, so SumBefore sees every moving
+    // X still at 1 and SumX sees every one moved to 1 + 2 = 3. Both see the still entity's 5
+    const float moving = static_cast<float>(count);
+    EXPECT_FLOAT_EQ(before.total, moving * 1.0f + 5.0f);
+    EXPECT_FLOAT_EQ(after.total, moving * 3.0f + 5.0f);
+}
+
+TEST(LaneQuery, FollowsEntitiesAfterErase) {
+    Step step{.size = 1.0f};
+    Manager<TypePack<MovingTable>, TypePack<Integrate>, TypePack<Step>> manager{step};
+
+    const std::size_t count = 2 * WIDTH + 1;
+    std::vector<EntityHandle<MovingTable>> handles;
+    for (std::size_t i{}; i < count; ++i) {
+        handles.push_back(manager.push_entity(X{static_cast<float>(i)}, DX{1.0f}, Label{}));
+    }
+    // The last entity moves into row 0
+    ASSERT_TRUE(manager.erase_entity(handles[0]));
+    manager.execute();
+
+    for (std::size_t i{1}; i < count; ++i) {
+        EXPECT_FLOAT_EQ(manager.get<X>(handles[i]), static_cast<float>(i) + 1.0f);
+    }
+}
+
+}  // namespace compecs

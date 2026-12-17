@@ -9,6 +9,7 @@
 #include "ecs/archetype/archetype.hpp"
 #include "ecs/components/component.hpp"
 #include "ecs/query/query.hpp"
+#include "ecs/simd/traits.hpp"
 #include "ecs/utils/compositions.hpp"
 #include "ecs/utils/packs.hpp"
 
@@ -73,14 +74,12 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
     Manager(Rs&... rs) : tables(), resources(rs...) {}
 
     /**
-     * @brief Runs resource only queries once, then goes through every table and executes the
-     * queries that take components. Resource only queries are listed first, so this matches the
-     * order queries were given in
+     * @brief Runs every query in the order given, each one finishing over every table before the
+     * next starts. Resource only queries run once, the rest once per matching entity
      */
     void execute() {
-        (execute_resource_query(Qs{}), ...);
         // Should add some level of parallelization later
-        std::apply([&](auto&... table) { (execute_table(table), ...); }, tables);
+        (run_query(Qs{}), ...);
     }
 
     /**
@@ -137,60 +136,106 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
 
    private:
     /**
-     * @brief Calls a query that takes no components once with its resources, else no-op
+     * @brief Runs one query: once if it only takes resources, else over every table holding its
+     * components
      */
     template <typename Query>
-    void execute_resource_query(Query query) {
-        if constexpr (detail::QueryInfo<Query>::resourceOnly) {
-            std::apply(query, resources_for(typename detail::QueryInfo<Query>::Resources{}));
+    void run_query(Query query) {
+        using Info = detail::QueryInfo<Query>;
+        if constexpr (Info::resourceOnly) {
+            std::apply(query, resources_for(typename Info::Resources{}));
+        } else {
+            std::apply([&](auto&... table) { (run_query_on(query, table), ...); }, tables);
+        }
+    }
+
+    template <typename Query, typename Table>
+    void run_query_on(Query& query, Table& table) {
+        using Info = detail::QueryInfo<Query>;
+        if constexpr (BoundedPacks<typename Info::Components, typename Table::ComponentTypePack>) {
+            if constexpr (Info::isLane) {
+                run_lanes(query, table);
+            } else {
+                run_per_entity(query, table);
+            }
         }
     }
 
     /**
-     * @brief For a given table execute relevant queries on it
-     *
+     * @brief Calls a lambda query once for each entity in the table
      */
-    template <typename T>
-        requires HasComponentTypePack<T>
-    void execute_table(T& table) {
-        // Executes query for range between start and non inclusive end
-        auto execute_query = [this]<typename Table, typename Query>(Table& table, Query query,
-                                                                    size_t start, size_t end) {
-            using Components = typename detail::QueryInfo<Query>::Components;
-            using Resources = typename detail::QueryInfo<Query>::Resources;
+    template <typename Query, typename Table>
+    void run_per_entity(Query& query, Table& table) {
+        using Info = detail::QueryInfo<Query>;
+        auto query_resources = resources_for(typename Info::Resources{});
 
-            // Resource only queries already ran in execute, and every table would match them
-            if constexpr (!detail::QueryInfo<Query>::resourceOnly &&
-                          BoundedPacks<Components, typename Table::ComponentTypePack>) {
-                // execute the function else no-op
-                auto zipped = table.template columns<Components>() | std::views::drop(start) |
-                              std::views::take(end - start);
-                auto query_resources = resources_for(Resources{});
+        // Components come first in the query's parameters, so resources go on the end.
+        // Unpacks both tuples in place rather than tuple_cat, which would copy components
+        // when given a tuple of values (for_each checks the view's value type too)
+        std::ranges::for_each(
+            table.template columns<typename Info::Components>(), [&](auto&& tuple) {
+                std::apply(
+                    [&](auto&&... components) {
+                        std::apply(
+                            [&](auto&... rs) {
+                                query(std::forward<decltype(components)>(components)..., rs...);
+                            },
+                            query_resources);
+                    },
+                    std::forward<decltype(tuple)>(tuple));
+            });
+    }
 
-                // Components come first in the query's parameters, so resources go on the end.
-                // Unpacks both tuples in place rather than tuple_cat, which would copy components
-                // when given a tuple of values (for_each checks the view's value type too)
-                std::ranges::for_each(zipped, [&](auto&& tuple) {
-                    std::apply(
-                        [&](auto&&... components) {
-                            std::apply(
-                                [&](auto&... rs) {
-                                    query(std::forward<decltype(components)>(components)..., rs...);
-                                },
-                                query_resources);
-                        },
-                        std::forward<decltype(tuple)>(tuple));
-                });
-            }
-        };
+    /**
+     * @brief Calls a lane query with full width lanes over as much of the table as fits, then one
+     * entity at a time with scalar lanes for the rest
+     */
+    template <typename Query, typename Table>
+    void run_lanes(Query& query, Table& table) {
+        constexpr std::size_t width = detail::LaneSignature<Query, simd_traits::Set>::width;
+        const std::size_t size = table.size();
 
-        size_t num_elements{table.size()};
-        size_t i{};
-        for (; i + 16 <= num_elements; i += 16) {
-            (execute_query(table, Qs{}, i, i + 16), ...);
+        std::size_t i{};
+        for (; i + width <= size; i += width) {
+            run_lanes_at<simd_traits::Set>(query, table, i);
         }
+        for (; i < size; ++i) {
+            run_lanes_at<simd_traits::Scalar>(query, table, i);
+        }
+    }
 
-        (execute_query(table, Qs{}, i, num_elements), ...);
+    /**
+     * @brief Loads the query's lanes starting at row index, calls it, then stores back the lanes
+     * it took by non const reference
+     */
+    template <typename S, typename Query, typename Table>
+    void run_lanes_at(Query& query, Table& table, std::size_t index) {
+        using Signature = detail::LaneSignature<Query, S>;
+
+        [&]<typename... Params, typename... Rq>(TypePack<Params...>, TypePack<Rq...>) {
+            std::tuple<std::remove_cvref_t<Params>...> lanes{std::remove_cvref_t<Params>{
+                column_at<typename std::remove_cvref_t<Params>::ComponentType>(table, index)}...};
+
+            std::apply(
+                [&](auto&... ls) { query.template execute<S>(ls..., std::get<Rq&>(resources)...); },
+                lanes);
+
+            [&]<std::size_t... I>(std::index_sequence<I...>) {
+                (store_if_written<Params>(std::get<I>(lanes), table, index), ...);
+            }(std::index_sequence_for<Params...>{});
+        }(typename Signature::LanesParams{}, typename Signature::Resources{});
+    }
+
+    template <typename Param, typename L, typename Table>
+    static void store_if_written(const L& lanes, Table& table, std::size_t index) {
+        if constexpr (detail::WritesBack<Param>) {
+            lanes.store(column_at<typename L::ComponentType>(table, index));
+        }
+    }
+
+    template <typename C, typename Table>
+    static C* column_at(Table& table, std::size_t index) {
+        return table.template column<C>().data() + index;
     }
 
     /**
