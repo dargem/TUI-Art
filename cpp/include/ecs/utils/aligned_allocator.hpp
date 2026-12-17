@@ -31,7 +31,7 @@ class AlignedAllocator {
     }
 
     // Uses the aligned operator new (C++17) so it works on any platform and with any power of two
-    // alignment, posix_memalign was POSIX only and refused alignments below sizeof(void*)
+    // alignment
     inline value_type* allocate(const std::size_t n) const {
         if (n > std::numeric_limits<std::size_t>::max() / sizeof(E)) {
             throw std::bad_array_new_length();

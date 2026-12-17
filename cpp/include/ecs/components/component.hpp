@@ -19,6 +19,8 @@ struct ComponentTag {
 template <typename Tag, typename T>
 class BasicComponent : public ComponentTag {
    public:
+    using ValueType = T;
+
     BasicComponent(T val) : val{val} {}
     BasicComponent() : val{T{}} {}
     operator T() const { return val; }

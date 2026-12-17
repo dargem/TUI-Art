@@ -37,13 +37,21 @@ else()
     target_compile_options(tui_art PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-# SIMD selection for the ECS (include/ecs/simd). DEFAULT adds no flags, so the
-# compiler's baseline target decides which instruction set traits.hpp picks.
-set(SIMD_MODE "DEFAULT" CACHE STRING "SIMD mode: NONE, AVX128, AVX256, AVX512, DEFAULT")
-set_property(CACHE SIMD_MODE PROPERTY STRINGS NONE AVX128 AVX256 AVX512 DEFAULT)
+# SIMD selection for the ECS (include/ecs/simd), traits.hpp uses the widest set the flags enable.
+#   NATIVE  everything the building machine's CPU supports (-march=native). The binary may not run
+#           on an older CPU, pick an explicit mode to build for other machines
+#   AVX512 / AVX256 / AVX128  that instruction set
+#   NONE / DEFAULT  no SIMD flags, so scalar code unless the compiler's baseline target has AVX
+# Change with e.g. cmake -B build -DSIMD_MODE=AVX256
+set(SIMD_MODE "NATIVE" CACHE STRING "SIMD mode: NATIVE, AVX512, AVX256, AVX128, NONE, DEFAULT")
+set_property(CACHE SIMD_MODE PROPERTY STRINGS NATIVE AVX512 AVX256 AVX128 NONE DEFAULT)
+message(STATUS "SIMD_MODE: ${SIMD_MODE}")
 
 function(apply_simd_mode target mode)
-    if(mode STREQUAL "AVX512")
+    if(mode STREQUAL "NATIVE")
+        target_compile_options(${target} PRIVATE -march=native)
+        target_compile_definitions(${target} PRIVATE SIMD_NATIVE)
+    elseif(mode STREQUAL "AVX512")
         target_compile_options(${target} PRIVATE -mavx512f -mavx512dq)
         target_compile_definitions(${target} PRIVATE SIMD_AVX512)
     elseif(mode STREQUAL "AVX256")

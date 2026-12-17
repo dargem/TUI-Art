@@ -1,19 +1,34 @@
 #pragma once
 
+#include <algorithm>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
+#include <new>
 #include <ranges>
 #include <tuple>
 #include <type_traits>
 #include <vector>
 
 #include "ecs/components/component.hpp"
+#include "ecs/simd/traits.hpp"
+#include "ecs/utils/aligned_allocator.hpp"
 #include "ecs/utils/compositions.hpp"
 #include "ecs/utils/packs.hpp"
 
 namespace compecs {
 
 using ID = uint32_t;
+
+// Alignment of a component column's storage. Enough for a full width SIMD load from the start of
+// the column, and it keeps each column on its own cache lines
+template <typename C>
+inline constexpr std::size_t COLUMN_ALIGNMENT = std::max(
+    {simd_traits::Set::bytes, std::hardware_destructive_interference_size, alignof(C)});
+
+// Storage for one component type of an archetype table
+template <typename C>
+using Column = std::vector<C, AlignedAllocator<C, COLUMN_ALIGNMENT<C>>>;
 
 // Returned by ArchetypeTable::pushBack to refer to one entity. It goes stale once that entity is
 // erased, even if a later pushBack reuses the same ID, so a stale handle can't touch the new entity
@@ -44,7 +59,7 @@ class ArchetypeTable {
 
         auto pushBack = [&](auto&& component) {
             using C = std::remove_cvref_t<decltype(component)>;
-            std::get<std::vector<C>>(data).push_back(std::forward<decltype(component)>(component));
+            std::get<Column<C>>(data).push_back(std::forward<decltype(component)>(component));
         };
         (pushBack(std::forward<Args>(components)), ...);
 
@@ -99,21 +114,21 @@ class ArchetypeTable {
         requires OneOfPack<C, TypePack<Cs...>>
     [[nodiscard]] C& get(EntityHandle<ArchetypeTable<Cs...>> handle) {
         assert(isValid(handle) && "get called with a stale handle");
-        return std::get<std::vector<C>>(data)[dataIndices[handle.id]];
+        return std::get<Column<C>>(data)[dataIndices[handle.id]];
     }
 
     template <Component C>
         requires OneOfPack<C, TypePack<Cs...>>
     [[nodiscard]] const C& get(EntityHandle<ArchetypeTable<Cs...>> handle) const {
         assert(isValid(handle) && "get called with a stale handle");
-        return std::get<std::vector<C>>(data)[dataIndices[handle.id]];
+        return std::get<Column<C>>(data)[dataIndices[handle.id]];
     }
 
     // get an unordered vector of a specific component type
     template <Component C>
         requires OneOfPack<C, TypePack<Cs...>>
-    std::vector<C>& column() {
-        return std::get<std::vector<C>>(data);
+    Column<C>& column() {
+        return std::get<Column<C>>(data);
     }
 
     // get a zipped view of multiple components
@@ -121,7 +136,7 @@ class ArchetypeTable {
         requires IsUniquePackTypes<TypePack<Csearch...>> &&
                  BoundedPacks<TypePack<Csearch...>, TypePack<Cs...>>
     auto columns() {
-        return std::views::zip(std::get<std::vector<Csearch>>(data)...);
+        return std::views::zip(std::get<Column<Csearch>>(data)...);
     }
 
     // get a zipped view of the components listed in a TypePack, e.g. columns<TypePack<A, B>>().
@@ -176,7 +191,7 @@ class ArchetypeTable {
     std::vector<Metadata> metadata;
 
     // tuple of dense vectors, where each vector holds a component type, SOA style
-    std::tuple<std::vector<Cs>...> data;
+    std::tuple<Column<Cs>...> data;
 };
 
 }  // namespace compecs

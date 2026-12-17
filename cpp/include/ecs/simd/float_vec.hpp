@@ -7,21 +7,26 @@
 
 namespace compecs {
 
-using S = simd_traits::Set;
-
-// This is effectively a wrapper around our SIMD Set trait for a float vector register
+// This is effectively a wrapper around a SIMD instruction set's float vector register. S is an
+// InstructionSetTraits, by default the widest one compiled in. simd_traits::Scalar gives a single
+// element version, for the elements left over after the full width registers
+template <typename S = simd_traits::Set>
 class alignas(S::bytes) FloatVec {
    public:
+    using Traits = S;
     static constexpr size_t ELEMENTS{S::bytes / sizeof(float)};
     static constexpr size_t BYTES{S::bytes};
 
-    S::__m data;
+    typename S::__m data;
 
     // mem_addr must be aligned to BYTES
     FloatVec(const float* mem_addr) : data(S::load_ps(checkAligned(mem_addr))) {}
 
     // Explicit so an integer register (a plain uint32_t in scalar mode) can't silently convert
-    explicit FloatVec(S::__m d) : data(d) {};
+    explicit FloatVec(typename S::__m d) : data(d) {};
+
+    // Every element set to val. Not a constructor since in scalar mode the register is a float
+    static FloatVec splat(float val) { return FloatVec{S::set1_ps(val)}; }
 
     // mem_addr must be aligned to BYTES
     void store(float* mem_addr) const { S::store_ps(checkAligned(mem_addr), data); }

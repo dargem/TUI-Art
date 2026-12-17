@@ -255,6 +255,9 @@ Expect no benefits from vectorization.
 #define SIMD_INSTRUCTION_SET InstructionSet::NONE
 #endif
 
+// The widest instruction set compiled in
 using Set = InstructionSetTraits<SIMD_INSTRUCTION_SET>;
+// One element at a time, for the elements left over after the full width registers
+using Scalar = InstructionSetTraits<InstructionSet::NONE>;
 
 }  // namespace compecs::simd_traits

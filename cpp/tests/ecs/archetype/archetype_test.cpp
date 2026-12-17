@@ -1,10 +1,12 @@
 #include "ecs/archetype/archetype.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <ranges>
 #include <vector>
 
 #include "ecs/components/component.hpp"
+#include "ecs/simd/traits.hpp"
 #include "ecs/utils/packs.hpp"
 #include "gtest/gtest.h"
 
@@ -138,6 +140,24 @@ TEST(ArchetypeTable, GetFollowsEntityThroughSwapPop) {
     table.get<IntComponent>(c).value = 30;
     const auto& constTable = table;
     EXPECT_EQ(constTable.get<IntComponent>(c).value, 30);
+}
+
+TEST(ArchetypeTable, ColumnsStayAlignedAsTheyGrow) {
+    using Table = ArchetypeTable<IntComponent, FloatComponent>;
+    EXPECT_EQ(COLUMN_ALIGNMENT<IntComponent> % simd_traits::Set::bytes, 0u)
+        << "A full width SIMD load from the start of a column must be aligned";
+
+    Table table;
+    // Enough pushes for the columns to reallocate several times
+    for (int i{}; i < 1000; ++i) {
+        (void)table.pushBack(IntComponent{{}, i}, FloatComponent{});
+        ASSERT_EQ(reinterpret_cast<uintptr_t>(table.column<IntComponent>().data()) %
+                      COLUMN_ALIGNMENT<IntComponent>,
+                  0u);
+        ASSERT_EQ(reinterpret_cast<uintptr_t>(table.column<FloatComponent>().data()) %
+                      COLUMN_ALIGNMENT<FloatComponent>,
+                  0u);
+    }
 }
 
 }  // namespace compecs

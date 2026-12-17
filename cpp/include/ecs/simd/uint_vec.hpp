@@ -7,24 +7,29 @@
 
 namespace compecs {
 
-using S = simd_traits::Set;
-
-// This is effectively a wrapper around our SIMD Set trait for an int vector register
+// This is effectively a wrapper around a SIMD instruction set's unsigned int vector register. S is an
+// InstructionSetTraits, by default the widest one compiled in. simd_traits::Scalar gives a single
+// element version, for the elements left over after the full width registers
+template <typename S = simd_traits::Set>
 class alignas(S::bytes) UInt32Vec {
    public:
+    using Traits = S;
     static constexpr size_t ELEMENTS{S::bytes / sizeof(uint32_t)};
     static constexpr size_t BYTES{S::bytes};
 
-    S::__mi data;
+    typename S::__mi data;
     // mem_addr must be aligned to BYTES
-    UInt32Vec(uint32_t* mem_addr)
-            : data(S::load_si(reinterpret_cast<S::__mi*>(checkAligned(mem_addr)))) {}
+    UInt32Vec(const uint32_t* mem_addr)
+            : data(S::load_si(reinterpret_cast<const typename S::__mi*>(checkAligned(mem_addr)))) {}
 
-    UInt32Vec(S::__mi d) : data(d) {};
+    UInt32Vec(typename S::__mi d) : data(d) {};
+
+    // Every element set to val
+    static UInt32Vec splat(uint32_t val) { return S::set1_epi32(static_cast<int>(val)); }
 
     // mem_addr must be aligned to BYTES
     void store(uint32_t* mem_addr) const {
-        S::store_si(reinterpret_cast<S::__mi*>(checkAligned(mem_addr)), data);
+        S::store_si(reinterpret_cast<typename S::__mi*>(checkAligned(mem_addr)), data);
     }
 
     friend UInt32Vec operator+(const UInt32Vec& a, const UInt32Vec& b) {
@@ -40,9 +45,9 @@ class alignas(S::bytes) UInt32Vec {
         return S::mullo_epi32(a.data, b.data);
     }
 
-    UInt32Vec operator<<(int bits) { return S::slli_epi32(data, bits); }
+    UInt32Vec operator<<(int bits) const { return S::slli_epi32(data, bits); }
 
-    UInt32Vec operator>>(int bits) { return S::srli_epi32(data, bits); }
+    UInt32Vec operator>>(int bits) const { return S::srli_epi32(data, bits); }
 
     UInt32Vec& operator+=(const UInt32Vec& other) {
         data = S::add_epi32(data, other.data);
