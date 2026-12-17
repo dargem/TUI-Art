@@ -16,6 +16,7 @@ struct ComponentTag {
 // something like x and y pos they cannot both be doubles since an archetype can't have multiple of
 // the same type. A type alias does not solve this since its just an alias not a different type. So
 // this allows creating a simple component like a X component that works like a given type (double)
+// Constructors can be inherited with: using BasicComponent::BasicComponent; C++ doesn't by default
 template <typename Tag, typename T>
 class BasicComponent : public ComponentTag {
    public:
