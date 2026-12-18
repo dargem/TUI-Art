@@ -1,33 +1,34 @@
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <csignal>
+#include <cstdint>
 #include <format>
+#include <random>
 #include <thread>
 
 #include "core/types.hpp"
-#include "ecs/archetype/archetype.hpp"
-#include "ecs/components/component.hpp"
-#include "ecs/manager/manager.hpp"
-#include "ecs/simd/int_vec.hpp"
-#include "ecs/utils/packs.hpp"
+#include "game/components/glyph.hpp"
+#include "game/components/motion.hpp"
+#include "game/queries/render.hpp"
+#include "game/resources/render_target.hpp"
+#include "game/resources/time.hpp"
+#include "game/world.hpp"
 #include "setup/app_context.hpp"
 #include "setup/configs.hpp"
 #include "tui/ansi/ansi_constants.hpp"
-#include "tui/ansi/ansi_printer.hpp"
 #include "tui/backend.hpp"
 
-using compecs::TypePack;
 using setup::AppLogger;
 using tui::TerminalBackend;
 using tui::TerminalDimension;
 using tui::ansi::CLEAR_SCREEN;
 using tui::ansi::HIDE_CURSOR;
-using tui::ansi::Printer;
 using tui::ansi::RESET_COLOUR;
+using tui::ansi::RESET_DEFAULT_BACKGROUND;
+using tui::ansi::SET_DEFAULT_BACKGROUND;
 using tui::ansi::SHOW_CURSOR;
-using types::Camera;
-using types::Cell;
-using types::CellSurface;
+using tui::ansi::STRING_TERMINATOR;
 using utils::LogLevel;
 
 std::atomic<bool> running{true};
@@ -37,10 +38,43 @@ void signalHandler(int) {
     running = false;
 }
 
+namespace {
+
+// Demo content until there's procedural generation: stars in three depth bands, the further ones
+// dimmer and slower, drifting left and wrapped around the view
+void spawnStarfield(game::World& world, TerminalDimension dimension, uint32_t seed) {
+    struct Band {
+        char character;
+        types::RGB colour;
+        float speed;  // cells per second
+        int count;
+    };
+    constexpr Band bands[]{
+        {'.', {{70, 70, 110}}, 2.0f, 120},
+        {'+', {{140, 140, 190}}, 5.0f, 50},
+        {'*', {{255, 255, 255}}, 10.0f, 20},
+    };
+
+    std::mt19937 rng{seed};
+    std::uniform_real_distribution<float> randomX{0.0f, static_cast<float>(dimension.charWidth)};
+    std::uniform_real_distribution<float> randomY{0.0f, static_cast<float>(dimension.charHeight)};
+    std::uniform_real_distribution<float> jitter{0.8f, 1.2f};
+
+    for (const Band& band : bands) {
+        for (int i{}; i < band.count; ++i) {
+            // Mostly leftwards with a slight downward drift
+            const float speed = band.speed * jitter(rng);
+            (void)world.push_entity(game::X{randomX(rng)}, game::Y{randomY(rng)}, game::VX{-speed},
+                                    game::VY{speed * 0.1f},
+                                    game::Glyph{{}, band.character, band.colour, false});
+        }
+    }
+}
+
+}  // namespace
+
 int main() {
-    auto manager = compecs::Manager<TypePack<>,     // Tables
-                                    TypePack<>,     // Queries
-                                    TypePack<>>();  // Resources
+    using Clock = std::chrono::steady_clock;
 
     // 1. Setup
     std::signal(SIGINT, signalHandler);
@@ -50,63 +84,50 @@ int main() {
     AppLogger& logger = appContext.getLogger();
     logger.log<LogLevel::INFO>("Program starting up");
 
-    // 2. Clear screen initially
+    // Resources the world's queries are given, the world only holds references to them
+    game::Time time;
+    types::Camera camera{0, 0};
+    game::RenderTarget renderTarget;
+    game::World world(time, camera, renderTarget);
+
+    spawnStarfield(world, appContext.getTerminalStatus().queryTerminalSize(), 1);
+
+    // Match the terminal's default background to the backdrop, so the padding around the cell
+    // grid (leftover pixels no cell covers) blends in instead of showing as a border
+    std::cout << std::format("{}rgb:{:02x}/{:02x}/{:02x}{}", SET_DEFAULT_BACKGROUND,
+                             game::BACKDROP.r, game::BACKDROP.g, game::BACKDROP.b,
+                             STRING_TERMINATOR);
     std::cout << CLEAR_SCREEN;
     std::cout << HIDE_CURSOR;
 
-    // 3. Game Loop
-    int frameCount{};
-
-    int yCount{};
-    int xCount{};
-
-    logger.log<LogLevel::INFO>("Starting rendering loop");
+    // Game Loop
+    logger.log<LogLevel::INFO>("Starting game loop");
+    Clock::time_point lastFrame = Clock::now();
     while (running) {
-        TerminalDimension dimension = appContext.getTerminalStatus().publishTerminalSize();
-        logger.log<LogLevel::DEBUG>(
-            std::format("Dimension queried with width and height in char of {},{}",
-                        dimension.charWidth, dimension.charHeight));
-        CellSurface& cellSurface = backend.getDrawSurface();
-        logger.log<LogLevel::DEBUG>(std::format("Draw cell surface has width and height of {},{}",
-                                                cellSurface.width, cellSurface.height));
+        const Clock::time_point frameStart = Clock::now();
+        const float elapsed = std::chrono::duration<float>(frameStart - lastFrame).count();
+        lastFrame = frameStart;
+        time.advance(std::min(elapsed, setup::MAX_STEP_SECONDS));
 
-        // --- Update & Render ---
+        // The backend must get the terminal size before the draw surface is fetched
+        appContext.getTerminalStatus().publishTerminalSize();
+        renderTarget.surface = &backend.getDrawSurface();
 
-        // Example: Draw a moving box
-        int boxX = frameCount % (dimension.charWidth - 5);
-        int boxY = (frameCount / 2) % (dimension.charHeight - 2);
+        // Update + render
+        world.execute();
 
-        for (size_t y{}; y < dimension.charHeight; ++y) {
-            for (size_t x{}; x < dimension.charWidth; ++x) {
-                Cell c;
-                c.style.bg = {0, 0, 1};
-                // kitty defaults 0, 0, 0 black to the default terminal for some reason...
-                cellSurface.writeElement(c, {x, y});
-            }
-        }
+        // Present
+        backend.present(camera);
 
-        for (int y = 0; y < 3; ++y) {
-            for (int x = 0; x < 5; ++x) {
-                Cell c;
-                c.character = ' ';
-                // c.style.fg = {255, 0, 0};  // Red
-                c.style.bg = {255, 0, 0};
-                cellSurface.writeElement(
-                    c, {static_cast<size_t>(boxX + x), static_cast<size_t>(boxY + y)});
-            }
-        }
+        logger.log<LogLevel::DEBUG>(std::format(
+            "Frame {} took {:.2f}ms", time.frame,
+            std::chrono::duration<float, std::milli>(Clock::now() - frameStart).count()));
 
-        // --- Present ---
-
-        backend.present(Camera{xCount, yCount});
-        xCount += 0;
-        yCount += 5;
-        // Timing
-        std::this_thread::sleep_for(std::chrono::milliseconds(33));  // ~30 FPS
-        frameCount++;
+        std::this_thread::sleep_until(frameStart + setup::FRAME_DURATION);
     }
 
     // user has done a signal interrupt so main loop exited gracefully
-    std::cout << SHOW_CURSOR << RESET_COLOUR << CLEAR_SCREEN << std::endl;
+    std::cout << SHOW_CURSOR << RESET_COLOUR << RESET_DEFAULT_BACKGROUND << CLEAR_SCREEN
+              << std::endl;
     return 0;
 }

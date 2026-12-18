@@ -15,6 +15,17 @@ constexpr std::string_view SET_FOREGROUND_RGB{"\033[38;2;"};
 
 // Use before sending RGB of background colour
 constexpr std::string_view SET_BACKGROUND_RGB{"\033[48;2;"};
+
+// Use before sending a colour spec (e.g. rgb:rr/gg/bb) and STRING_TERMINATOR to change the
+// terminal's default background. Unlike SET_BACKGROUND_RGB this also paints the padding around
+// the cell grid, which no cell can reach
+constexpr std::string_view SET_DEFAULT_BACKGROUND{"\033]11;"};
+
+// Restores the terminal's default background to the user's configured one
+constexpr std::string_view RESET_DEFAULT_BACKGROUND{"\033]111\033\\"};
+
+// Ends an OSC sequence
+constexpr std::string_view STRING_TERMINATOR{"\033\\"};
 // ---------------------------------------------
 // CURSOR
 

@@ -54,9 +54,8 @@ class Printer : TerminalDimensionListener {
     TerminalDimensionToken dimensionSubscriptionToken;
     TerminalDimension currentTerminalDimension;
 
-    // Not 0, 0, 0 due to kitty stuff defaulting to BG which can break diffing logic
     constexpr static types::RGB FG_COLOUR_DEFAULT{255, 255, 255};
-    constexpr static types::RGB BG_COLOUR_DEFAULT{0, 0, 1};
+    constexpr static types::RGB BG_COLOUR_DEFAULT{0, 0, 0};
     constexpr static types::GridLocation DEBUG_LOCATION{0, 0};
 };
 
