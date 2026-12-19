@@ -40,7 +40,7 @@ struct Integrate {
 // entities can drift forever. A stand in until there's spawning and despawning around the camera
 struct WrapToView {
     void operator()(X& x, Y& y, const types::Camera& camera, const RenderTarget& target) const {
-        const types::CellSurface& surface = target.get();
+        const types::PixelSurface& surface = target.get();
         x = X{wrap(x, camera.x, surface.width)};
         y = Y{wrap(y, camera.y, surface.height)};
     }

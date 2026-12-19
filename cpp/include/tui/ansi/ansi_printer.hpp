@@ -15,9 +15,8 @@ class Printer : TerminalDimensionListener {
    public:
     Printer(TerminalStatus&);
 
-    // Prints a cell at the GridLocation inputted, printing
-    //     - Character in its foreground colour
-    //     - Background in the background colour
+    // Prints a cell at the GridLocation inputted as its two pixels: an upper half block with the
+    // foreground as the top pixel and the background as the bottom one
     void printCell(const types::Cell cell, types::GridLocation printLocation);
 
     // Inserts a cell at the GridLocation, shifts same line cells right by one
@@ -33,8 +32,8 @@ class Printer : TerminalDimensionListener {
     // Reset the colour of the cursor
     void resetColour();
 
-    // Print a debug cell, which is just a white hash
-    void printDebugHashCell();
+    // Print a debug cell at the bottom left, white over near black
+    void printDebugCell();
 
     // Receive a new terminal dimension size on update
     void receiveTerminalSize(TerminalDimension) override;
@@ -43,6 +42,10 @@ class Printer : TerminalDimensionListener {
     // Moves the cursor to the grid location
     template <bool checked = true>
     void moveTo(types::GridLocation gridLocation);
+
+    // Set the colour the next character prints in, outputting nothing if it's already loaded
+    void loadForeground(types::RGB rgb);
+    void loadBackground(types::RGB rgb);
 
     types::GridLocation cursorLocation;
 

@@ -81,21 +81,19 @@ TEST(TypesTest, CellEquality) {
     Style style{red, green, false};
     Style diffStyleProps{green, red, false};
 
-    Cell base{style, ' '};
-    Cell duplicate{style, ' '};
-    Cell cellDiffStyle{diffStyleProps, ' '};
-    Cell cellDiffChar{style, 'X'};
+    Cell base{style};
+    Cell duplicate{style};
+    Cell cellDiffStyle{diffStyleProps};
 
     EXPECT_EQ(base, duplicate) << "Identical cells should be equal";
     EXPECT_NE(base, cellDiffStyle) << "Different styles should make them cells unequal";
-    EXPECT_NE(base, cellDiffChar) << "Different chars should make them need overwriting";
 }
 
 TEST(TypesTest, CellSize) {
-    constexpr static size_t EIGHT_BYTES{8};
+    constexpr static size_t SEVEN_BYTES{8 - 1};
 
-    // A cell should be exactly eight bytes for good alignment
-    EXPECT_EQ(sizeof(std::declval<Cell>()), EIGHT_BYTES);
+    // A cell is just its two pixel colours and the bold flag, with no padding
+    EXPECT_EQ(sizeof(std::declval<Cell>()), SEVEN_BYTES);
 }
 
 TEST(TypesTest, LightSize) {

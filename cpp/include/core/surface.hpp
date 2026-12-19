@@ -13,20 +13,32 @@
 namespace types {
 
 template <typename T>
-concept Item = std::same_as<T, Cell> || std::same_as<T, Light> || std::same_as<T, ToneShift>;
+concept Item = std::same_as<T, Cell> || std::same_as<T, Light> || std::same_as<T, ToneShift> ||
+               std::same_as<T, RGB>;
 
 template <Item T>
 class SurfaceBase;  // forward declare surface base
 
 using LightSurface = SurfaceBase<Light>;
 using ToneSurface = SurfaceBase<ToneShift>;
+// What the game draws to, y up like cells. Turned into cells by packHalfBlocks
+using PixelSurface = SurfaceBase<RGB>;
+
+// Each cell shows this many pixels stacked vertically. Cells are about twice as tall as wide, so
+// this also makes the pixels about square
+inline constexpr size_t PIXEL_ROWS_PER_CELL{2};
 
 template <Item T>
 struct SurfaceTraits;
 
 template <>
 struct SurfaceTraits<Cell> {
-    static constexpr Cell defaultValue() { return Cell{{}, ' '}; }
+    static constexpr Cell defaultValue() { return Cell{}; }
+};
+
+template <>
+struct SurfaceTraits<RGB> {
+    static constexpr RGB defaultValue() { return RGB{}; }
 };
 
 template <>
@@ -112,5 +124,22 @@ class CellSurface : public SurfaceBase<Cell> {
         });
     }
 };
+
+// Packs pixels into cells, the pixel surface being PIXEL_ROWS_PER_CELL times as tall. Both are y
+// up, so cell row y takes pixel row 2y as its bottom (background) and 2y + 1 as its top (foreground)
+inline void packHalfBlocks(const PixelSurface& pixels, CellSurface& cells) {
+    assert(pixels.width == cells.width && "Pixels and cells should be the same width");
+    assert(pixels.height == cells.height * PIXEL_ROWS_PER_CELL &&
+           "Pixels should be PIXEL_ROWS_PER_CELL times as tall as the cells");
+
+    for (size_t y{}; y < cells.height; ++y) {
+        for (size_t x{}; x < cells.width; ++x) {
+            Cell cell{};
+            cell.style.fg = pixels.getElement({x, y * PIXEL_ROWS_PER_CELL + 1});
+            cell.style.bg = pixels.getElement({x, y * PIXEL_ROWS_PER_CELL});
+            cells.writeElement(cell, {x, y});
+        }
+    }
+}
 
 }  // namespace types

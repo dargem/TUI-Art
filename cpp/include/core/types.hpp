@@ -32,9 +32,10 @@ struct Style {
     bool operator==(const Style& other) const = default;
 };
 
+// One terminal cell, printed as an upper half block so it shows two pixels stacked vertically:
+// style.fg is the top pixel and style.bg the bottom one
 struct Cell {
     Style style;
-    char character = ' ';
 
     bool operator==(const Cell& other) const = default;
 };

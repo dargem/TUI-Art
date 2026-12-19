@@ -7,8 +7,9 @@
 #include <random>
 #include <thread>
 
+#include "core/surface.hpp"
 #include "core/types.hpp"
-#include "game/components/glyph.hpp"
+#include "game/components/dot.hpp"
 #include "game/components/motion.hpp"
 #include "game/queries/render.hpp"
 #include "game/resources/render_target.hpp"
@@ -41,23 +42,25 @@ void signalHandler(int) {
 namespace {
 
 // Demo content until there's procedural generation: stars in three depth bands, the further ones
-// dimmer and slower, drifting left and wrapped around the view
+// dimmer and slower, drifting left and wrapped around the view. Positions are in pixels
 void spawnStarfield(game::World& world, TerminalDimension dimension, uint32_t seed) {
     struct Band {
-        char character;
         types::RGB colour;
-        float speed;  // cells per second
+        float speed;  // pixels per second
         int count;
     };
     constexpr Band bands[]{
-        {'.', {{70, 70, 110}}, 2.0f, 120},
-        {'+', {{140, 140, 190}}, 5.0f, 50},
-        {'*', {{255, 255, 255}}, 10.0f, 20},
+        {{{70, 70, 110}}, 2.0f, 240},
+        {{{140, 140, 190}}, 5.0f, 100},
+        {{{255, 255, 255}}, 10.0f, 40},
     };
 
+    const float width = static_cast<float>(dimension.charWidth);
+    const float height = static_cast<float>(dimension.charHeight * types::PIXEL_ROWS_PER_CELL);
+
     std::mt19937 rng{seed};
-    std::uniform_real_distribution<float> randomX{0.0f, static_cast<float>(dimension.charWidth)};
-    std::uniform_real_distribution<float> randomY{0.0f, static_cast<float>(dimension.charHeight)};
+    std::uniform_real_distribution<float> randomX{0.0f, width};
+    std::uniform_real_distribution<float> randomY{0.0f, height};
     std::uniform_real_distribution<float> jitter{0.8f, 1.2f};
 
     for (const Band& band : bands) {
@@ -66,7 +69,7 @@ void spawnStarfield(game::World& world, TerminalDimension dimension, uint32_t se
             const float speed = band.speed * jitter(rng);
             (void)world.push_entity(game::X{randomX(rng)}, game::Y{randomY(rng)}, game::VX{-speed},
                                     game::VY{speed * 0.1f},
-                                    game::Glyph{{}, band.character, band.colour, false});
+                                    game::Dot{{}, band.colour});
         }
     }
 }

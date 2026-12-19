@@ -38,6 +38,14 @@ constexpr std::string_view HIDE_CURSOR{"\u001b[?25l"};
 // Shows the cursor
 constexpr std::string_view SHOW_CURSOR{"\u001b[?25h"};
 // ---------------------------------------------
+// BLOCKS (UTF-8 bytes, a narrow literal's encoding of \u isn't guaranteed)
+
+// Upper half block, the foreground colours the top half of the cell and the background the bottom
+constexpr std::string_view UPPER_HALF_BLOCK{"\xE2\x96\x80"};
+
+// Full block, the foreground colours the whole cell
+constexpr std::string_view FULL_BLOCK{"\xE2\x96\x88"};
+// ---------------------------------------------
 // OTHERS
 
 // Clears the whole screen

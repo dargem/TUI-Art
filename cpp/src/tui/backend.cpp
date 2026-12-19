@@ -14,6 +14,8 @@ using ansi::Printer;
 using types::Camera;
 using types::Cell;
 using types::CellSurface;
+using types::PIXEL_ROWS_PER_CELL;
+using types::PixelSurface;
 using utils::LogLevel;
 
 TerminalBackend::TerminalBackend(AppContext& context) :
@@ -22,6 +24,7 @@ TerminalBackend::TerminalBackend(AppContext& context) :
         currentDimension{context.getTerminalStatus().queryTerminalSize()},
         frontBuffer{currentDimension.charWidth, currentDimension.charHeight},
         backBuffer{currentDimension.charWidth, currentDimension.charHeight},
+        canvas{currentDimension.charWidth, currentDimension.charHeight * PIXEL_ROWS_PER_CELL},
         frontBufferCamera{0, 0},
         printer{context.getPrinter()} {}
 
@@ -33,11 +36,19 @@ TerminalBackend::TerminalBackend(AppContext& context) :
 // this minimizes the amount of rewriting required improving speeds.
 // Back buffer and front buffer are not necessarily the same size if the users
 // terminal has resized, so checking for this is required as a special print case
+// Cameras are in pixels. Rows only shift by whole cells, so a rise that isn't a whole number of
+// cells doesn't shift at all and is left to the diffing, which is correct for any shift just slower
 void TerminalBackend::present(const Camera backBufferCamera) {
     // abort if the new camera is not equal or above the last in height
     assert(backBufferCamera.y >= frontBufferCamera.y &&
            "Downwards camera movement not supported currently");
-    assert(backBuffer.height > (backBufferCamera.y - frontBufferCamera.y));
+
+    types::packHalfBlocks(canvas, backBuffer);
+
+    const size_t pixelRise{static_cast<size_t>(backBufferCamera.y - frontBufferCamera.y)};
+    const size_t cellRise{pixelRise % PIXEL_ROWS_PER_CELL == 0 ? pixelRise / PIXEL_ROWS_PER_CELL
+                                                                : 0};
+    assert(backBuffer.height > cellRise);
     // assert(backBuffer.width > (backBufferCamera.x - frontBufferCamera.x));
 
     logger.log<LogLevel::INFO>("Started rendering back buffer");
@@ -62,8 +73,7 @@ void TerminalBackend::present(const Camera backBufferCamera) {
         return;
     }
 
-    // This can always be converted to a size t because of the assertion above
-    size_t y_increase{static_cast<size_t>(backBufferCamera.y - frontBufferCamera.y)};
+    const size_t y_increase{cellRise};
 
     if (y_increase != 0) {
         logger.log<LogLevel::INFO>(std::format(
@@ -169,26 +179,26 @@ void TerminalBackend::present(const Camera backBufferCamera) {
 void TerminalBackend::cleanupPresentation(const Camera backBufferCamera) {
     std::cout.flush();
 
-    // Swap buffers then clear the back buffer
+    // Swap buffers then clear the canvas. The back buffer needs no clear, packing overwrites it all
     std::swap(frontBuffer, backBuffer);
     frontBufferCamera = backBufferCamera;
-    backBuffer.reset();
-    backBuffer.drawnOn = false;  // wiped so now empty
+    canvas.reset();
+    canvas.drawnOn = false;  // wiped so now empty
 }
 
 void TerminalBackend::receiveTerminalSize(TerminalDimension dimension) {
     // kindof sketchy, back buffer if drawn on before receiving terminal size, the new terminal size
     // will throw out what is drawn this leads to logical errors so should just assert as false
-    assert(
-        !backBuffer.drawnOn &&
-        "Back buffer must not be drawn on before receiving a new terminal size for the backbuffer");
+    assert(!canvas.drawnOn &&
+           "Canvas must not be drawn on before receiving a new terminal size for the canvas");
     backBuffer = CellSurface(dimension.charWidth, dimension.charHeight);
+    canvas = PixelSurface(dimension.charWidth, dimension.charHeight * PIXEL_ROWS_PER_CELL);
 }
 
-CellSurface& TerminalBackend::getDrawSurface() {
+PixelSurface& TerminalBackend::getDrawSurface() {
     // returns a non const reference so it is states as drawn on
-    backBuffer.drawnOn = true;
-    return backBuffer;
+    canvas.drawnOn = true;
+    return canvas;
 }
 
 }  // namespace tui

@@ -14,8 +14,8 @@ namespace game {
 // Responsible for configuration of the world which is executed. Queries run in the order listed,
 // resource only ones first. Construct with the resources in order: World(time, camera, target)
 using World = compecs::Manager<
-    compecs::TypePack<DriftingGlyphTable>,  // Tables
-    compecs::TypePack<ClearSurface,         // Queries
+    compecs::TypePack<DriftingDotTable>,  // Tables
+    compecs::TypePack<ClearSurface,       // Queries
                       ApplyAcceleration, Integrate, WrapToView, Render>,
     compecs::TypePack<Time, types::Camera, RenderTarget>>;  // Resources
 

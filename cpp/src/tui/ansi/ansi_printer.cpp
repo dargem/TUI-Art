@@ -13,6 +13,7 @@ namespace tui::ansi {
 
 using types::Cell;
 using types::GridLocation;
+using types::RGB;
 
 Printer::Printer(TerminalStatus& terminalStatus) :
         dimensionSubscriptionToken{terminalStatus.addDimensionListener(this)},
@@ -33,29 +34,42 @@ void Printer::receiveTerminalSize(TerminalDimension terminalDimension) {
 void Printer::printCell(const Cell cell, GridLocation insertionLocation) {
     moveTo(insertionLocation);
 
-    // Print new escape string colours only when required
-    // If the last printed colour is the same no change is needed
+    const RGB top{cell.style.fg};
+    const RGB bottom{cell.style.bg};
 
-    if (loadedFgRGB != cell.style.fg) {
-        std::cout << SET_FOREGROUND_RGB << (int)cell.style.fg.r << ";" << (int)cell.style.fg.g
-                  << ";" << (int)cell.style.fg.b << "m";
-
-        loadedFgRGB = cell.style.fg;
+    if (top == bottom) {
+        // One colour fills the cell, so a space (background) or a full block (foreground) does it.
+        // Pick whichever has the colour loaded already to skip a colour escape
+        if (loadedBgRGB != top && loadedFgRGB == top) {
+            std::cout << FULL_BLOCK;
+        } else {
+            loadBackground(top);
+            std::cout << ' ';
+        }
+    } else {
+        loadForeground(top);
+        loadBackground(bottom);
+        std::cout << UPPER_HALF_BLOCK;
     }
-
-    // background string
-    if (loadedBgRGB != cell.style.bg) {
-        std::cout << SET_BACKGROUND_RGB << (int)cell.style.bg.r << ";" << (int)cell.style.bg.g
-                  << ";" << (int)cell.style.bg.b << "m";
-
-        loadedBgRGB = cell.style.bg;
-    }
-
-    // actual character
-    std::cout << cell.character;
 
     // printing a character moves the cursor one to the right
     cursorLocation.x += 1;
+}
+
+void Printer::loadForeground(const RGB rgb) {
+    if (loadedFgRGB == rgb) {
+        return;
+    }
+    std::cout << SET_FOREGROUND_RGB << (int)rgb.r << ";" << (int)rgb.g << ";" << (int)rgb.b << "m";
+    loadedFgRGB = rgb;
+}
+
+void Printer::loadBackground(const RGB rgb) {
+    if (loadedBgRGB == rgb) {
+        return;
+    }
+    std::cout << SET_BACKGROUND_RGB << (int)rgb.r << ";" << (int)rgb.g << ";" << (int)rgb.b << "m";
+    loadedBgRGB = rgb;
 }
 
 void Printer::insertCellRightShift(const Cell cell, const GridLocation insertLocation) {
@@ -112,20 +126,10 @@ void Printer::resetColour() {
     loadedBgRGB = BG_COLOUR_DEFAULT;  // set to a known colour
 }
 
-void Printer::printDebugHashCell() {
+void Printer::printDebugCell() {
     Cell cell;
-
-    // Set cell's foreground to white
-    cell.style.fg.r = 255;
-    cell.style.fg.g = 255;
-    cell.style.fg.b = 255;
-
-    cell.character = '#';
-
-    // Set cell's background to black
-    cell.style.bg.r = 0;
-    cell.style.bg.g = 0;
-    cell.style.bg.b = 1;
+    cell.style.fg = RGB{{255, 255, 255}};
+    cell.style.bg = RGB{{0, 0, 1}};
     printCell(cell, DEBUG_LOCATION);
 }
 
