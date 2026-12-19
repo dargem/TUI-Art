@@ -16,13 +16,10 @@ class TerminalBackend : TerminalDimensionListener {
    public:
     TerminalBackend(AppContext& context);
 
-    // gets the draw surface, pixels the terminal's width and PIXEL_ROWS_PER_CELL times its height
-    [[nodiscard]] types::PixelSurface& getDrawSurface();
-
-    // renders the draw surface, packing it into the back buffer's cells first
+    // renders the canvas, packing it into the back buffer's cells first. The canvas must be the
+    // terminal's width and PIXEL_ROWS_PER_CELL times its height, as last published
     // backBufferCamera is the camera (in pixels) that was used in drawing it
-    // after presenting a new draw surface should be retrieved for use
-    void present(const types::Camera backBufferCamera);
+    void present(const types::PixelSurface& canvas, const types::Camera backBufferCamera);
 
     void receiveTerminalSize(TerminalDimension dimension) override;
 
@@ -36,17 +33,11 @@ class TerminalBackend : TerminalDimensionListener {
     // subscription for receiving terminal dimensions
     TerminalDimensionToken dimensionSubscriptionToken;
 
-    // current size of the terminal
-    TerminalDimension currentDimension;
-
     // the front buffer is the buffer that is currently displayed
     types::CellSurface frontBuffer;
 
     // the back buffer is the next frame as cells, packed from the canvas when presenting
     types::CellSurface backBuffer;
-
-    // the canvas is where the next frame is being drawn
-    types::PixelSurface canvas;
 
     // the camera that was used in rendering the front buffer
     types::Camera frontBufferCamera;

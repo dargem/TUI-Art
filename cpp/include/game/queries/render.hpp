@@ -21,7 +21,7 @@ inline constexpr types::RGB BACKDROP{{0, 0, 0}};
 // query that takes components
 struct ClearSurface {
     void operator()(RenderTarget& target) const {
-        std::ranges::fill(target.get().getView(), BACKDROP);
+        std::ranges::fill(target.surface.getView(), BACKDROP);
     }
 };
 
@@ -31,7 +31,7 @@ struct ClearSurface {
 struct Render {
     void operator()(const X& x, const Y& y, const Dot& dot, const types::Camera& camera,
                     RenderTarget& target) const {
-        types::PixelSurface& surface = target.get();
+        types::PixelSurface& surface = target.surface;
 
         const int64_t screenX = static_cast<int64_t>(std::floor(static_cast<float>(x))) - camera.x;
         const int64_t screenY = static_cast<int64_t>(std::floor(static_cast<float>(y))) - camera.y;

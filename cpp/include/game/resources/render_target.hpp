@@ -1,20 +1,21 @@
 #pragma once
 
-#include <cassert>
+#include <cstddef>
 
 #include "core/surface.hpp"
 
 namespace game {
 
-// The pixel surface render queries draw to this frame. The manager holds resources by reference for its
-// whole life, but the backend wants its draw surface fetched fresh each frame (after the terminal
-// size is published), so the game loop points this at backend.getDrawSurface() before executing
+// The pixels render queries draw to each frame. The game loop sizes it to the terminal before
+// executing the world, then hands the surface to the backend to present
 struct RenderTarget {
-    types::PixelSurface* surface{};
+    types::PixelSurface surface;
 
-    [[nodiscard]] types::PixelSurface& get() const {
-        assert(surface && "RenderTarget used before being pointed at a surface this frame");
-        return *surface;
+    // Makes the surface width by height, wiping it if that's a change. Call before drawing a frame
+    void resize(std::size_t width, std::size_t height) {
+        if (surface.width != width || surface.height != height) {
+            surface = types::PixelSurface(width, height);
+        }
     }
 };
 

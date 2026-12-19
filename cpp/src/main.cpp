@@ -43,7 +43,7 @@ namespace {
 
 // Demo content until there's procedural generation: stars in three depth bands, the further ones
 // dimmer and slower, drifting left and wrapped around the view. Positions are in pixels
-void spawnStarfield(game::World& world, TerminalDimension dimension, uint32_t seed) {
+void spawnStarfield(game::World& world, const types::PixelSurface& view, uint32_t seed) {
     struct Band {
         types::RGB colour;
         float speed;  // pixels per second
@@ -55,8 +55,8 @@ void spawnStarfield(game::World& world, TerminalDimension dimension, uint32_t se
         {{{255, 255, 255}}, 10.0f, 40},
     };
 
-    const float width = static_cast<float>(dimension.charWidth);
-    const float height = static_cast<float>(dimension.charHeight * types::PIXEL_ROWS_PER_CELL);
+    const float width = static_cast<float>(view.width);
+    const float height = static_cast<float>(view.height);
 
     std::mt19937 rng{seed};
     std::uniform_real_distribution<float> randomX{0.0f, width};
@@ -87,13 +87,16 @@ int main() {
     AppLogger& logger = appContext.getLogger();
     logger.log<LogLevel::INFO>("Program starting up");
 
-    // Resources the world's queries are given, the world only holds references to them
+    // Resources the world's queries are given, the world only holds references to them. The render
+    // target is a pixel per cell across and PIXEL_ROWS_PER_CELL per cell down
+    const TerminalDimension startSize = appContext.getTerminalStatus().queryTerminalSize();
     game::Time time;
     types::Camera camera{0, 0};
-    game::RenderTarget renderTarget;
+    game::RenderTarget renderTarget{types::PixelSurface{
+        startSize.charWidth, startSize.charHeight * types::PIXEL_ROWS_PER_CELL}};
     game::World world(time, camera, renderTarget);
 
-    spawnStarfield(world, appContext.getTerminalStatus().queryTerminalSize(), 1);
+    spawnStarfield(world, renderTarget.surface, 1);
 
     // Match the terminal's default background to the backdrop, so the padding around the cell
     // grid (leftover pixels no cell covers) blends in instead of showing as a border
@@ -112,15 +115,15 @@ int main() {
         lastFrame = frameStart;
         time.advance(std::min(elapsed, setup::MAX_STEP_SECONDS));
 
-        // The backend must get the terminal size before the draw surface is fetched
-        appContext.getTerminalStatus().publishTerminalSize();
-        renderTarget.surface = &backend.getDrawSurface();
+        // Size the canvas to the terminal before drawing, the backend presents at this size too
+        const TerminalDimension size = appContext.getTerminalStatus().publishTerminalSize();
+        renderTarget.resize(size.charWidth, size.charHeight * types::PIXEL_ROWS_PER_CELL);
 
         // Update + render
         world.execute();
 
         // Present
-        backend.present(camera);
+        backend.present(renderTarget.surface, camera);
 
         logger.log<LogLevel::DEBUG>(std::format(
             "Frame {} took {:.2f}ms", time.frame,

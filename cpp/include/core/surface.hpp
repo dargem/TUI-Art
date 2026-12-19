@@ -56,8 +56,6 @@ template <Item T>
 class SurfaceBase {
    public:
     size_t width, height;
-    // keep track whether this surface has been drawn on
-    bool drawnOn{false};
 
     SurfaceBase(size_t w, size_t h) :
             width{w}, height{h}, elements{w * h, SurfaceTraits<T>::defaultValue()} {}
