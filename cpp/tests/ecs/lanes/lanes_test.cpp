@@ -29,7 +29,8 @@ struct Flags : BasicComponent<Flags, uint32_t> {
 };
 
 // Not lane components
-struct Vec2 : ComponentTag {
+struct Vec2 {
+    using component_tag = void;
     float x{};
     float y{};
 };

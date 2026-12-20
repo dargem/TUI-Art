@@ -6,20 +6,23 @@
 
 namespace compecs {
 
-// To be a component it must inherit a ComponentTag. Should have 0 overhead due to empty base
-// optimisation and it not relying on polymorphism at runtime.
-struct ComponentTag {
-    auto operator<=>(const ComponentTag&) const = default;
-};
-
+// A component is any type declaring a component_tag member type, e.g.
+//     struct Pos {
+//         using component_tag = void;
+//         float value{};
+//         bool operator==(const Pos&) const = default;  // only if it needs comparing
+//     };
+// A member type rather than a base class keeps components plain aggregates, so Pos{7.0f} works,
+// and nothing is compared unless the component asks for it
 // A simple utility for creating basic components, e.g. To have a archetype hold 2 doubles for
 // something like x and y pos they cannot both be doubles since an archetype can't have multiple of
 // the same type. A type alias does not solve this since its just an alias not a different type. So
 // this allows creating a simple component like a X component that works like a given type (double)
 // Constructors can be inherited with: using BasicComponent::BasicComponent; C++ doesn't by default
 template <typename Tag, typename T>
-class BasicComponent : public ComponentTag {
+class BasicComponent {
    public:
+    using component_tag = void;
     using ValueType = T;
 
     BasicComponent(T val) : val{val} {}
@@ -60,7 +63,7 @@ class BasicComponent : public ComponentTag {
 };
 
 template <typename T>
-concept Component = std::derived_from<std::remove_cvref_t<T>, ComponentTag>;
+concept Component = requires { typename std::remove_cvref_t<T>::component_tag; };
 
 template <typename T>
 struct IsComponent : std::bool_constant<Component<T>> {};

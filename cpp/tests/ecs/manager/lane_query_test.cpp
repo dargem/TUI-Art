@@ -25,7 +25,8 @@ struct Id : BasicComponent<Id, int32_t> {
     using BasicComponent::BasicComponent;
 };
 // Not a lane component, a table holding it can still run lane queries on its other columns
-struct Label : ComponentTag {
+struct Label {
+    using component_tag = void;
     int value{};
 };
 

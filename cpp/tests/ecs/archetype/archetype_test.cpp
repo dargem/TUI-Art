@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <ranges>
+#include <utility>
 #include <vector>
 
 #include "ecs/components/component.hpp"
@@ -12,18 +13,20 @@
 
 namespace compecs {
 
-struct IntComponent : public ComponentTag {
+struct IntComponent {
+    using component_tag = void;
     int value{};
 };
 
-struct FloatComponent : public ComponentTag {
+struct FloatComponent {
+    using component_tag = void;
     float value{};
 };
 
 TEST(ArchetypeTable, ColumnsFromTypePackMatchesPlainColumns) {
     ArchetypeTable<IntComponent, FloatComponent> table;
-    (void)table.pushBack(IntComponent{{}, 1}, FloatComponent{{}, 1.5f});
-    (void)table.pushBack(IntComponent{{}, 2}, FloatComponent{{}, 2.5f});
+    (void)table.pushBack(IntComponent{1}, FloatComponent{1.5f});
+    (void)table.pushBack(IntComponent{2}, FloatComponent{2.5f});
 
     auto plain = table.columns<IntComponent, FloatComponent>();
     auto packed = table.columns<TypePack<IntComponent, FloatComponent>>();
@@ -41,7 +44,7 @@ TEST(ArchetypeTable, ColumnsFromTypePackMatchesPlainColumns) {
 
 TEST(ArchetypeTable, ColumnsFromTypePackIsWritable) {
     ArchetypeTable<IntComponent, FloatComponent> table;
-    (void)table.pushBack(IntComponent{{}, 1}, FloatComponent{{}, 0.0f});
+    (void)table.pushBack(IntComponent{1}, FloatComponent{0.0f});
 
     for (auto [f] : table.columns<TypePack<FloatComponent>>()) {
         f.value = 3.0f;
@@ -62,9 +65,9 @@ std::vector<int> sortedInts(ArchetypeTable<IntComponent, FloatComponent>& table)
 
 TEST(ArchetypeTable, EraseRemovesOnlyThatEntity) {
     ArchetypeTable<IntComponent, FloatComponent> table;
-    auto a = table.pushBack(IntComponent{{}, 1}, FloatComponent{});
-    auto b = table.pushBack(IntComponent{{}, 2}, FloatComponent{});
-    auto c = table.pushBack(IntComponent{{}, 3}, FloatComponent{});
+    auto a = table.pushBack(IntComponent{1}, FloatComponent{});
+    auto b = table.pushBack(IntComponent{2}, FloatComponent{});
+    auto c = table.pushBack(IntComponent{3}, FloatComponent{});
 
     EXPECT_TRUE(table.erase(b));
     EXPECT_EQ(table.size(), 2u);
@@ -82,8 +85,8 @@ TEST(ArchetypeTable, EraseRemovesOnlyThatEntity) {
 
 TEST(ArchetypeTable, DoubleEraseIsRejected) {
     ArchetypeTable<IntComponent, FloatComponent> table;
-    auto a = table.pushBack(IntComponent{{}, 1}, FloatComponent{});
-    (void)table.pushBack(IntComponent{{}, 2}, FloatComponent{});
+    auto a = table.pushBack(IntComponent{1}, FloatComponent{});
+    (void)table.pushBack(IntComponent{2}, FloatComponent{});
 
     EXPECT_TRUE(table.erase(a));
     EXPECT_FALSE(table.erase(a)) << "Second erase of the same handle should do nothing";
@@ -92,11 +95,11 @@ TEST(ArchetypeTable, DoubleEraseIsRejected) {
 
 TEST(ArchetypeTable, StaleHandleCannotEraseReusedID) {
     ArchetypeTable<IntComponent, FloatComponent> table;
-    auto a = table.pushBack(IntComponent{{}, 1}, FloatComponent{});
-    (void)table.pushBack(IntComponent{{}, 2}, FloatComponent{});
+    auto a = table.pushBack(IntComponent{1}, FloatComponent{});
+    (void)table.pushBack(IntComponent{2}, FloatComponent{});
 
     EXPECT_TRUE(table.erase(a));
-    auto reused = table.pushBack(IntComponent{{}, 3}, FloatComponent{});
+    auto reused = table.pushBack(IntComponent{3}, FloatComponent{});
     ASSERT_EQ(reused.id, a.id) << "Test expects the freed ID to be reused";
 
     EXPECT_FALSE(table.isValid(a));
@@ -115,7 +118,7 @@ TEST(ArchetypeTable, HandleFromAnotherTableSizeIsInvalid) {
 TEST(ArchetypeTable, SingleComponentColumnsStillWorks) {
     // columns<A>() must still pick the plain overload, not hit the TypePack one
     ArchetypeTable<IntComponent> table;
-    (void)table.pushBack(IntComponent{{}, 7});
+    (void)table.pushBack(IntComponent{7});
 
     for (auto [i] : table.columns<IntComponent>()) {
         EXPECT_EQ(i.value, 7);
@@ -124,9 +127,9 @@ TEST(ArchetypeTable, SingleComponentColumnsStillWorks) {
 
 TEST(ArchetypeTable, GetFollowsEntityThroughSwapPop) {
     ArchetypeTable<IntComponent, FloatComponent> table;
-    auto a = table.pushBack(IntComponent{{}, 1}, FloatComponent{{}, 1.5f});
-    auto b = table.pushBack(IntComponent{{}, 2}, FloatComponent{{}, 2.5f});
-    auto c = table.pushBack(IntComponent{{}, 3}, FloatComponent{{}, 3.5f});
+    auto a = table.pushBack(IntComponent{1}, FloatComponent{1.5f});
+    auto b = table.pushBack(IntComponent{2}, FloatComponent{2.5f});
+    auto c = table.pushBack(IntComponent{3}, FloatComponent{3.5f});
 
     EXPECT_EQ(table.get<IntComponent>(b).value, 2);
     EXPECT_FLOAT_EQ(table.get<FloatComponent>(b).value, 2.5f);
@@ -150,13 +153,93 @@ TEST(ArchetypeTable, ColumnsStayAlignedAsTheyGrow) {
     Table table;
     // Enough pushes for the columns to reallocate several times
     for (int i{}; i < 1000; ++i) {
-        (void)table.pushBack(IntComponent{{}, i}, FloatComponent{});
+        (void)table.pushBack(IntComponent{i}, FloatComponent{});
         ASSERT_EQ(reinterpret_cast<uintptr_t>(table.column<IntComponent>().data()) %
                       COLUMN_ALIGNMENT<IntComponent>,
                   0u);
         ASSERT_EQ(reinterpret_cast<uintptr_t>(table.column<FloatComponent>().data()) %
                       COLUMN_ALIGNMENT<FloatComponent>,
                   0u);
+    }
+}
+
+TEST(ArchetypeTable, QueuedPushIsInvalidUntilApplied) {
+    ArchetypeTable<IntComponent, FloatComponent> table;
+    (void)table.pushBack(IntComponent{1}, FloatComponent{});
+
+    auto queued = table.queuePush(FloatComponent{2.5f}, IntComponent{2});  // any order
+    EXPECT_FALSE(table.isValid(queued)) << "Not added until applied";
+    EXPECT_EQ(table.size(), 1u);
+    EXPECT_TRUE(table.hasQueued());
+
+    table.applyQueued();
+    EXPECT_FALSE(table.hasQueued());
+    ASSERT_TRUE(table.isValid(queued));
+    EXPECT_EQ(table.size(), 2u);
+    EXPECT_EQ(table.get<IntComponent>(queued).value, 2);
+    EXPECT_FLOAT_EQ(table.get<FloatComponent>(queued).value, 2.5f);
+}
+
+TEST(ArchetypeTable, QueuedPushesReuseFreedIDs) {
+    ArchetypeTable<IntComponent, FloatComponent> table;
+    auto a = table.pushBack(IntComponent{1}, FloatComponent{});
+    (void)table.pushBack(IntComponent{2}, FloatComponent{});
+    ASSERT_TRUE(table.erase(a));
+
+    auto reused = table.queuePush(IntComponent{3}, FloatComponent{});
+    auto fresh = table.queuePush(IntComponent{4}, FloatComponent{});
+    EXPECT_EQ(reused.id, a.id) << "The freed ID is taken first";
+    EXPECT_NE(fresh.id, a.id);
+
+    table.applyQueued();
+    EXPECT_FALSE(table.isValid(a)) << "The old handle stays stale";
+    ASSERT_TRUE(table.isValid(reused));
+    ASSERT_TRUE(table.isValid(fresh));
+    EXPECT_EQ(table.get<IntComponent>(reused).value, 3);
+    EXPECT_EQ(table.get<IntComponent>(fresh).value, 4);
+}
+
+TEST(ArchetypeTable, QueuedEraseCanTakeAQueuedPush) {
+    ArchetypeTable<IntComponent, FloatComponent> table;
+    auto keep = table.queuePush(IntComponent{1}, FloatComponent{});
+    auto drop = table.queuePush(IntComponent{2}, FloatComponent{});
+    table.queueErase(drop);
+
+    table.applyQueued();
+    EXPECT_EQ(table.size(), 1u) << "Added then erased in the same batch";
+    EXPECT_FALSE(table.isValid(drop));
+    ASSERT_TRUE(table.isValid(keep));
+    EXPECT_EQ(table.get<IntComponent>(keep).value, 1);
+}
+
+TEST(ArchetypeTable, QueuedErasesAndPushesMix) {
+    ArchetypeTable<IntComponent, FloatComponent> table;
+    auto a = table.pushBack(IntComponent{1}, FloatComponent{});
+    auto b = table.pushBack(IntComponent{2}, FloatComponent{});
+    auto c = table.pushBack(IntComponent{3}, FloatComponent{});
+
+    table.queueErase(a);
+    table.queueErase(a);  // twice, the second is stale by then and ignored
+    auto d = table.queuePush(IntComponent{4}, FloatComponent{});
+    table.queueErase(c);
+    table.applyQueued();
+
+    EXPECT_EQ(table.size(), 2u);
+    EXPECT_FALSE(table.isValid(a));
+    EXPECT_FALSE(table.isValid(c));
+    ASSERT_TRUE(table.isValid(b));
+    ASSERT_TRUE(table.isValid(d));
+    EXPECT_EQ(table.get<IntComponent>(b).value, 2);
+    EXPECT_EQ(table.get<IntComponent>(d).value, 4);
+
+    // The freed IDs go to the next queued pushes without disturbing the live ones
+    auto e = table.queuePush(IntComponent{5}, FloatComponent{});
+    auto f = table.queuePush(IntComponent{6}, FloatComponent{});
+    table.applyQueued();
+    EXPECT_EQ(table.size(), 4u);
+    for (auto [handle, value] : {std::pair{b, 2}, {d, 4}, {e, 5}, {f, 6}}) {
+        ASSERT_TRUE(table.isValid(handle));
+        EXPECT_EQ(table.get<IntComponent>(handle).value, value);
     }
 }
 

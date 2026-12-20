@@ -8,13 +8,17 @@
 namespace compecs {
 
 namespace {
-struct Pos : ComponentTag {
+struct Pos {
+    using component_tag = void;
     float value{};
 };
-struct Vel : ComponentTag {
+struct Vel {
+    using component_tag = void;
     float value{};
 };
-struct Unused : ComponentTag {};
+struct Unused {
+    using component_tag = void;
+};
 
 // queries are captureless lambdas, so they report back through these
 float posSum{};
@@ -55,9 +59,9 @@ TEST(Manager, PushEntityGoesToMatchingTable) {
     posVelCount = 0;
     Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>, TypePack<>> manager;
 
-    auto first = manager.push_entity(Pos{{}, 1}, Vel{{}, 5});
-    auto second = manager.push_entity(Vel{{}, 5}, Pos{{}, 2});  // any order
-    Pos lvalue{{}, 10};
+    auto first = manager.push_entity(Pos{1}, Vel{5});
+    auto second = manager.push_entity(Vel{5}, Pos{2});  // any order
+    Pos lvalue{10};
     EntityHandle third = manager.push_entity(lvalue);  // lvalues work too
 
     // first two share the Pos+Vel table, the third starts the Pos-only table
@@ -90,9 +94,9 @@ TEST(Manager, EraseEntityRemovesOnlyThatEntity) {
     resetCounters();
     Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>, TypePack<>> manager;
 
-    auto a = manager.push_entity(Pos{{}, 1}, Vel{});
-    auto b = manager.push_entity(Pos{{}, 2}, Vel{});
-    auto c = manager.push_entity(Pos{{}, 4});
+    auto a = manager.push_entity(Pos{1}, Vel{});
+    auto b = manager.push_entity(Pos{2}, Vel{});
+    auto c = manager.push_entity(Pos{4});
 
     EXPECT_TRUE(manager.erase_entity(a));
 
@@ -114,8 +118,8 @@ TEST(Manager, EraseEntityUsesTheHandlesTable) {
     Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>, TypePack<>> manager;
 
     // Both get ID 0, but in different tables
-    auto posVel = manager.push_entity(Pos{{}, 1}, Vel{});
-    auto pos = manager.push_entity(Pos{{}, 2});
+    auto posVel = manager.push_entity(Pos{1}, Vel{});
+    auto pos = manager.push_entity(Pos{2});
     ASSERT_EQ(posVel.id, pos.id);
 
     EXPECT_TRUE(manager.erase_entity(pos));
@@ -130,12 +134,12 @@ TEST(Manager, EraseEntityRejectsStaleHandles) {
     resetCounters();
     Manager<TypePack<PosTable>, TypePack<SumPositions>, TypePack<>> manager;
 
-    auto a = manager.push_entity(Pos{{}, 1});
+    auto a = manager.push_entity(Pos{1});
     EXPECT_TRUE(manager.erase_entity(a));
     EXPECT_FALSE(manager.erase_entity(a)) << "Second erase of the same handle should do nothing";
 
     // The freed ID gets reused, but the old handle must not reach the new entity
-    auto reused = manager.push_entity(Pos{{}, 8});
+    auto reused = manager.push_entity(Pos{8});
     ASSERT_EQ(reused.id, a.id);
     EXPECT_FALSE(manager.erase_entity(a));
 
@@ -199,8 +203,8 @@ TEST(Manager, QueriesReceiveResources) {
     Manager<TypePack<PosVelTable, PosTable>, TypePack<TotalPositions>, TypePack<Total>> manager{
         total};
 
-    manager.push_entity(Pos{{}, 1}, Vel{});
-    manager.push_entity(Pos{{}, 2});
+    manager.push_entity(Pos{1}, Vel{});
+    manager.push_entity(Pos{2});
     manager.execute();
 
     EXPECT_EQ(total.calls, 2) << "Runs once per Pos entity across both tables";
@@ -214,8 +218,8 @@ TEST(Manager, QueriesReceiveResourcesInTheirOwnOrder) {
             TypePack<Total, Scale>>
         manager{total, scale};
 
-    manager.push_entity(Pos{{}, 1}, Vel{{}, 2});
-    manager.push_entity(Pos{{}, 5});
+    manager.push_entity(Pos{1}, Vel{2});
+    manager.push_entity(Pos{5});
     manager.execute();
 
     // ScaledPosVel moves the Pos+Vel entity to 1 + 2 * 10 = 21 before TotalPositions reads it
@@ -256,8 +260,8 @@ TEST(Manager, ResourceOnlyQueriesRunOncePerExecute) {
 
     // Enough entities that each table is walked in more than one chunk
     for (int i{}; i < 40; ++i) {
-        manager.push_entity(Pos{{}, 1}, Vel{});
-        manager.push_entity(Pos{{}, 1});
+        manager.push_entity(Pos{1}, Vel{});
+        manager.push_entity(Pos{1});
     }
     manager.execute();
     EXPECT_EQ(ticks.count, 2) << "Once per execute, not per table, chunk or entity";
@@ -281,8 +285,8 @@ TEST(Manager, GetReadsAndWritesTheHandlesEntity) {
     Manager<TypePack<PosVelTable, PosTable>, TypePack<>, TypePack<>> manager;
 
     // Both get ID 0, but in different tables
-    auto posVel = manager.push_entity(Pos{{}, 1}, Vel{{}, 2});
-    auto pos = manager.push_entity(Pos{{}, 3});
+    auto posVel = manager.push_entity(Pos{1}, Vel{2});
+    auto pos = manager.push_entity(Pos{3});
     ASSERT_EQ(posVel.id, pos.id);
 
     EXPECT_FLOAT_EQ(manager.get<Pos>(posVel).value, 1.0f);
@@ -303,8 +307,8 @@ TEST(Manager, GetSeesChangesMadeByQueries) {
     Manager<TypePack<PosVelTable>, TypePack<ScaledPosVel>, TypePack<Scale, Total>> manager{scale,
                                                                                            total};
 
-    auto a = manager.push_entity(Pos{{}, 1}, Vel{{}, 2});
-    auto b = manager.push_entity(Pos{{}, 5}, Vel{{}, 1});
+    auto a = manager.push_entity(Pos{1}, Vel{2});
+    auto b = manager.push_entity(Pos{5}, Vel{1});
     ASSERT_TRUE(manager.erase_entity(a));  // b moves into a's old row
     manager.execute();
 

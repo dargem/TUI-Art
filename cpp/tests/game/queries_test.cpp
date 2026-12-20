@@ -2,33 +2,28 @@
 
 #include "core/surface.hpp"
 #include "core/types.hpp"
-#include "game/components/dot.hpp"
+#include "ecs/archetype/archetype.hpp"
+#include "ecs/manager/manager.hpp"
+#include "ecs/utils/packs.hpp"
 #include "game/components/motion.hpp"
+#include "game/queries/motion.hpp"
+#include "game/queries/render.hpp"
 #include "game/resources/render_target.hpp"
 #include "game/resources/time.hpp"
-#include "game/world.hpp"
 #include "gtest/gtest.h"
 
 namespace game {
 
 namespace {
-using types::Camera;
 using types::PixelSurface;
 using types::RGB;
 
-constexpr types::RGB WHITE{{255, 255, 255}};
+constexpr RGB WHITE{{255, 255, 255}};
 
-// A world with its resources, drawing to a 20 by 10 pixel surface
-struct Fixture {
-    Time time;
-    Camera camera{0, 0};
-    RenderTarget target{PixelSurface{20, 10}};
-    World world{time, camera, target};
-};
-
-auto pushDot(World& world, float x, float y, float vx, float vy) {
-    return world.push_entity(X{x}, Y{y}, VX{vx}, VY{vy}, Dot{{}, WHITE});
-}
+// Just motion, nothing in the game's world moves yet
+using MotionWorld =
+    compecs::Manager<compecs::TypePack<compecs::ArchetypeTable<X, Y, VX, VY>>,
+                     compecs::TypePack<Integrate>, compecs::TypePack<Time>>;
 }  // namespace
 
 TEST(Time, AdvanceAccumulates) {
@@ -54,53 +49,28 @@ TEST(RenderTarget, ResizeOnlyReplacesOnChange) {
 }
 
 TEST(GameQueries, IntegrateMovesByVelocityTimesDt) {
-    Fixture f;
+    Time time;
+    MotionWorld world{time};
     // Enough entities to fill full width lanes and leave a scalar remainder
-    std::vector<decltype(pushDot(f.world, 0, 0, 0, 0))> handles;
+    std::vector<decltype(world.push_entity(X{}, Y{}, VX{}, VY{}))> handles;
     for (int i{}; i < 19; ++i) {
-        handles.push_back(pushDot(f.world, 1.0f, 2.0f, static_cast<float>(i), 2.0f));
+        handles.push_back(world.push_entity(X{1.0f}, Y{2.0f}, VX{static_cast<float>(i)}, VY{2.0f}));
     }
 
-    f.time.advance(0.5f);
-    f.world.execute();
+    time.advance(0.5f);
+    world.execute();
 
     for (int i{}; i < 19; ++i) {
-        EXPECT_FLOAT_EQ(f.world.get<X>(handles[i]), 1.0f + i * 0.5f);
-        EXPECT_FLOAT_EQ(f.world.get<Y>(handles[i]), 3.0f);
+        EXPECT_FLOAT_EQ(world.get<X>(handles[i]), 1.0f + i * 0.5f);
+        EXPECT_FLOAT_EQ(world.get<Y>(handles[i]), 3.0f);
     }
 }
 
-TEST(GameQueries, RenderDrawsDotOverBackdrop) {
-    Fixture f;
-    pushDot(f.world, 3.7f, 4.2f, 0, 0);
-
-    f.world.execute();
-
-    EXPECT_EQ(f.target.surface.getElement({3, 4}), WHITE);
-    EXPECT_EQ(f.target.surface.getElement({0, 0}), BACKDROP) << "Undrawn pixels are the backdrop";
-}
-
-TEST(GameQueries, RenderIsRelativeToCamera) {
-    Fixture f;
-    f.camera = {10, 5};
-    pushDot(f.world, 12.0f, 6.0f, 0, 0);
-
-    f.world.execute();
-
-    EXPECT_EQ(f.target.surface.getElement({2, 1}), WHITE);
-}
-
-TEST(GameQueries, WrapKeepsEntitiesInView) {
-    Fixture f;
-    auto left = pushDot(f.world, 0.5f, 0.5f, -1.0f, 0);
-    auto down = pushDot(f.world, 0.5f, 9.5f, 0, 1.0f);
-
-    f.time.advance(1.0f);
-    f.world.execute();
-
-    EXPECT_FLOAT_EQ(f.world.get<X>(left), 19.5f) << "Left off a 20 wide view comes back on the right";
-    EXPECT_FLOAT_EQ(f.world.get<Y>(down), 0.5f) << "Off the bottom comes back at the top";
-    EXPECT_EQ(f.target.surface.getElement({19, 0}), WHITE);
+TEST(GameQueries, ClearFillsWithBackdrop) {
+    RenderTarget target{PixelSurface{3, 3}};
+    target.surface.writeElement(WHITE, {2, 2});
+    ClearSurface{}(target);
+    EXPECT_EQ(target.surface.getElement({2, 2}), BACKDROP);
 }
 
 }  // namespace game
