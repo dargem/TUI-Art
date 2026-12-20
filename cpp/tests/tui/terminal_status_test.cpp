@@ -31,11 +31,11 @@ static bool is_stdout_tty() {
 namespace {
 
 struct ExampleTerminalListener : public TerminalDimensionListener {
-    void receiveTerminalSize(TerminalDimension dimension) override {
-        terminalDimension = dimension;
+    void receive_terminal_size(TerminalDimension dimension) override {
+        terminal_dimension = dimension;
     }
 
-    std::optional<TerminalDimension> terminalDimension{std::nullopt};
+    std::optional<TerminalDimension> terminal_dimension{std::nullopt};
 };
 
 }  // namespace
@@ -45,10 +45,10 @@ TEST(TerminalStatus, TerminalDimensionQueryable) {
         GTEST_SKIP() << "stdout is not a TTY; terminal size query is expected to fail";
     }
 
-    AppContext appContext;
-    TerminalStatus& terminalStatus{appContext.getTerminalStatus()};
+    AppContext app_context;
+    TerminalStatus& terminal_status{app_context.get_terminal_status()};
 
-    EXPECT_NO_THROW(std::ignore = terminalStatus.queryTerminalSize())
+    EXPECT_NO_THROW(std::ignore = terminal_status.query_terminal_size())
         << "Querying terminal dimension throws an error";
 }
 
@@ -57,21 +57,21 @@ TEST(TerminalStatus, StatusAcceptsAndRemovesSubscribers) {
         GTEST_SKIP() << "stdout is not a TTY; terminal size query is expected to fail";
     }
 
-    AppContext appContext;
-    TerminalStatus& terminalStatus{appContext.getTerminalStatus()};
+    AppContext app_context;
+    TerminalStatus& terminal_status{app_context.get_terminal_status()};
     // may not start at 0 due to printer subbing at startup of appcontext
-    const size_t startingListeners{terminalStatus.getNumberListeners()};
+    const size_t starting_listeners{terminal_status.get_number_listeners()};
 
     // add a listener
     ExampleTerminalListener listener;
 
     {
-        TerminalDimensionToken token{terminalStatus.addDimensionListener(&listener)};
-        EXPECT_TRUE(terminalStatus.getNumberListeners() == (startingListeners + 1))
+        TerminalDimensionToken token{terminal_status.add_dimension_listener(&listener)};
+        EXPECT_TRUE(terminal_status.get_number_listeners() == (starting_listeners + 1))
             << "Terminal status should gain exactly one listener after adding just one";
 
     }  // token gets destroyed, unsubscribing it fom listeners
-    EXPECT_TRUE(terminalStatus.getNumberListeners() == startingListeners)
+    EXPECT_TRUE(terminal_status.get_number_listeners() == starting_listeners)
         << "Terminal status should have original number of listeners after deleting access token";
 }
 
@@ -80,23 +80,23 @@ TEST(TerminalStatus, StatusUpdatesOnlySubscribers) {
         GTEST_SKIP() << "stdout is not a TTY; terminal size query is expected to fail";
     }
 
-    AppContext appContext;
-    TerminalStatus& terminalStatus{appContext.getTerminalStatus()};
+    AppContext app_context;
+    TerminalStatus& terminal_status{app_context.get_terminal_status()};
     ExampleTerminalListener listener;
     {
-        TerminalDimensionToken token{terminalStatus.addDimensionListener(&listener)};
-        EXPECT_FALSE(listener.terminalDimension.has_value())
+        TerminalDimensionToken token{terminal_status.add_dimension_listener(&listener)};
+        EXPECT_FALSE(listener.terminal_dimension.has_value())
             << "Listener should start with no value";
 
         // check updates work
-        terminalStatus.publishTerminalSize();  // should update listener with a terminal size
-        EXPECT_TRUE(listener.terminalDimension.has_value()) << "Listener should have a value";
+        terminal_status.publish_terminal_size();  // should update listener with a terminal size
+        EXPECT_TRUE(listener.terminal_dimension.has_value()) << "Listener should have a value";
 
         // check unsubscribing stops updates, remove the listeners value
-        listener.terminalDimension.reset();
+        listener.terminal_dimension.reset();
     }  // tokens lifetime ends
-    terminalStatus.publishTerminalSize();
-    EXPECT_FALSE(listener.terminalDimension.has_value())
+    terminal_status.publish_terminal_size();
+    EXPECT_FALSE(listener.terminal_dimension.has_value())
         << "Listener shouldn't be updated after unsubscribing";
 }
 
@@ -109,10 +109,10 @@ TEST(TerminalStatus, TerminalDimensionSizesLogical) {
         GTEST_SKIP() << "stdout is not a TTY; terminal size query is expected to fail";
     }
 
-    AppContext appContext;
-    TerminalStatus& terminalStatus{appContext.getTerminalStatus()};
+    AppContext app_context;
+    TerminalStatus& terminal_status{app_context.get_terminal_status()};
 
-    TerminalDimension terminalDimension{terminalStatus.queryTerminalSize()};
-    EXPECT_LT(terminalDimension.charWidth, MAX_WIDTH);
-    EXPECT_LT(terminalDimension.charHeight, MAX_HEIGHT);
+    TerminalDimension terminal_dimension{terminal_status.query_terminal_size()};
+    EXPECT_LT(terminal_dimension.char_width, MAX_WIDTH);
+    EXPECT_LT(terminal_dimension.char_height, MAX_HEIGHT);
 }

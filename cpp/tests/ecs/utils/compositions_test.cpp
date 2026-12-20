@@ -41,15 +41,15 @@ template <typename... Ts>
 class Foo {
    public:
     template <typename... Us>
-    bool sameSize() {
+    bool same_size() {
         return SameSizePacks<TypePack<Ts...>, TypePack<Us...>>;
     }
 };
 
 TEST(ECSConceptTests, SameSize) {
     Foo<int, double, long> foo;
-    EXPECT_TRUE((foo.sameSize<double, double, float>()));
-    EXPECT_FALSE((foo.sameSize<float>()));
+    EXPECT_TRUE((foo.same_size<double, double, float>()));
+    EXPECT_FALSE((foo.same_size<float>()));
 
     EXPECT_TRUE((SameSizePacks<TypePack<float, bool, double>, TypePack<double, double, double>>));
     EXPECT_TRUE((SameSizePacks<TypePack<double>, TypePack<double>>));

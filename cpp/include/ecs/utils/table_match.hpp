@@ -17,7 +17,7 @@ inline constexpr std::size_t MatchingTableCount =
 
 // Index of the first table holding exactly the components in CsPack, in any order
 template <typename CsPack, typename... Tables>
-consteval std::size_t matchingTableIndex() {
+consteval std::size_t matching_table_index() {
     constexpr bool matches[]{IsPermutationPacks<CsPack, typename Tables::ComponentTypePack>...,
                              false};
     std::size_t i{};
@@ -29,7 +29,7 @@ consteval std::size_t matchingTableIndex() {
 
 // Index of Table among Tables, which must hold it exactly once
 template <typename Table, typename... Tables>
-consteval std::size_t tableIndex() {
+consteval std::size_t table_index() {
     constexpr bool matches[]{std::is_same_v<Table, Tables>..., false};
     std::size_t i{};
     while (!matches[i]) {

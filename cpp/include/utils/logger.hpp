@@ -9,21 +9,21 @@ namespace utils {
 
 enum class LogLevel : uint8_t { TRACE = 0, DEBUG, INFO, WARN, ERROR, FATAL };
 
-// A file logger class, will log everything as or more critical than keptLogLevel
-template <LogLevel keptLogLevel>
+// A file logger class, will log everything as or more critical than kept_log_level
+template <LogLevel kept_log_level>
 class Logger {
    public:
     Logger(std::string_view filename) {
         const std::filesystem::path path{filename};
 
         // Check if file exists
-        bool fileExists = std::filesystem::exists(path);
-        std::ios_base::openmode mode = fileExists ? std::ios::app : std::ios::out;
+        bool file_exists = std::filesystem::exists(path);
+        std::ios_base::openmode mode = file_exists ? std::ios::app : std::ios::out;
 
-        logFile.open(path, mode);
+        log_file.open(path, mode);
 
-        if (!logFile.is_open()) {
-            if (fileExists) {
+        if (!log_file.is_open()) {
+            if (file_exists) {
                 throw std::runtime_error(
                     "File exists, but unable to open file for writing error logs");
             }
@@ -40,23 +40,23 @@ class Logger {
 
     // Log a message to the logger's file
     // This call should be completely optimized away at compile time, if it doesn't log
-    template <LogLevel thisLogsLevel>
+    template <LogLevel this_logs_level>
     void log(std::string_view message) {
-        assert(logFile.is_open() && "File should always be open");
+        assert(log_file.is_open() && "File should always be open");
 
-        if constexpr (static_cast<int>(thisLogsLevel) >= static_cast<int>(keptLogLevel)) {
+        if constexpr (static_cast<int>(this_logs_level) >= static_cast<int>(kept_log_level)) {
             // for C++ 20 this works and onwards as a static assert is only evaluated if the
             // constexpr expression its in is true. Prior to C++ 20 this would fail at compile time
             // surprisingly
-            static_assert(levelToString(thisLogsLevel) != "UNKNOWN",
-                          "Unknown is a default value for levelToString should never return this");
-            logFile << levelToString(thisLogsLevel) << ": " << message << std::endl;
-            logFile.flush();
+            static_assert(level_to_string(this_logs_level) != "UNKNOWN",
+                          "Unknown is a default value for level_to_string should never return this");
+            log_file << level_to_string(this_logs_level) << ": " << message << std::endl;
+            log_file.flush();
         }
     }
 
    private:
-    static consteval std::string_view levelToString(LogLevel level) {
+    static consteval std::string_view level_to_string(LogLevel level) {
         switch (level) {
             case LogLevel::TRACE:
                 return "TRACE";
@@ -75,7 +75,7 @@ class Logger {
         // Fallback, if adding another log level make sure to map it
         return "UNKNOWN";
     }
-    std::ofstream logFile;
+    std::ofstream log_file;
 };
 
 }  // namespace utils

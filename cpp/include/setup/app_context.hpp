@@ -7,25 +7,25 @@
 
 class AppContext {
    public:
-    AppContext() : terminalStatus{}, printer{terminalStatus}, logger{setup::LOG_LOCATION} {}
+    AppContext() : terminal_status{}, printer{terminal_status}, logger{setup::LOG_LOCATION} {}
 
     [[nodiscard]]
-    tui::TerminalStatus& getTerminalStatus() {
-        return terminalStatus;
+    tui::TerminalStatus& get_terminal_status() {
+        return terminal_status;
     }
 
     [[nodiscard]]
-    tui::ansi::Printer& getPrinter() {
+    tui::ansi::Printer& get_printer() {
         return printer;
     }
 
     [[nodiscard]]
-    setup::AppLogger& getLogger() {
+    setup::AppLogger& get_logger() {
         return logger;
     }
 
    private:
-    tui::TerminalStatus terminalStatus;
+    tui::TerminalStatus terminal_status;
     tui::ansi::Printer printer;
     setup::AppLogger logger;
 };

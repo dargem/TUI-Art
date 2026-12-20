@@ -35,8 +35,8 @@ struct Step {
 };
 struct Seen {
     std::size_t elements{};
-    int wideCalls{};
-    int scalarCalls{};
+    int wide_calls{};
+    int scalar_calls{};
 };
 struct Sum {
     float total{};
@@ -62,9 +62,9 @@ struct CountElements {
         dx += FloatVec<S>::splat(100.0f);
         seen.elements += Lanes<X, S>::ELEMENTS;
         if constexpr (std::is_same_v<S, simd_traits::Scalar>) {
-            ++seen.scalarCalls;
+            ++seen.scalar_calls;
         } else {
-            ++seen.wideCalls;
+            ++seen.wide_calls;
         }
     }
 };
@@ -88,12 +88,12 @@ TEST(LaneQuery, RecognisedByTemplatedExecute) {
     EXPECT_FALSE(LaneQuery<SumX>);
 
     using Info = detail::QueryInfo<Integrate>;
-    EXPECT_TRUE(Info::isLane);
-    EXPECT_FALSE(Info::resourceOnly);
-    EXPECT_TRUE(Info::componentsFirst);
+    EXPECT_TRUE(Info::is_lane);
+    EXPECT_FALSE(Info::resource_only);
+    EXPECT_TRUE(Info::components_first);
     EXPECT_TRUE((std::is_same_v<Info::Components, TypePack<X, DX>>));
     EXPECT_TRUE((std::is_same_v<Info::Resources, TypePack<Step>>));
-    EXPECT_FALSE(detail::QueryInfo<SumX>::isLane);
+    EXPECT_FALSE(detail::QueryInfo<SumX>::is_lane);
 }
 
 TEST(LaneQuery, WritesBackOnlyNonConstReferences) {
@@ -136,11 +136,11 @@ TEST(LaneQuery, CoversEveryEntityExactlyOnce) {
 
     EXPECT_EQ(seen.elements, count);
     if constexpr (WIDTH > 1) {
-        EXPECT_EQ(seen.wideCalls, 2);
-        EXPECT_EQ(seen.scalarCalls, 1);
+        EXPECT_EQ(seen.wide_calls, 2);
+        EXPECT_EQ(seen.scalar_calls, 1);
     } else {
         // No SIMD compiled in, so the full width lanes are the scalar ones
-        EXPECT_EQ(seen.scalarCalls, static_cast<int>(count));
+        EXPECT_EQ(seen.scalar_calls, static_cast<int>(count));
     }
 
     for (const auto& handle : handles) {

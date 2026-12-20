@@ -1,6 +1,6 @@
-#ifndef COMPECS_PACKS_HPP
-#define COMPECS_PACKS_HPP
+#pragma once
 
+#include <concepts>
 #include <tuple>
 #include <type_traits>
 
@@ -87,5 +87,3 @@ struct PackConvert<TypePack<Ts...>> {
 };
 
 }  // namespace compecs
-
-#endif

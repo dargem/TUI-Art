@@ -158,7 +158,7 @@ TYPED_TEST(LanesWidth, LoadsStraightFromATableColumn) {
     // Several full width chunks plus a remainder
     const size_t count = 3 * N + 1;
     for (size_t i{}; i < count; ++i) {
-        (void)table.pushBack(Pos{static_cast<float>(i)}, Vel{1.0f});
+        (void)table.push_back(Pos{static_cast<float>(i)}, Vel{1.0f});
     }
 
     auto& pos = table.template column<Pos>();

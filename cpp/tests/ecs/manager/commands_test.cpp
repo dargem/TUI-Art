@@ -135,26 +135,26 @@ TEST(Commands, EraseTheVisitedEntity) {
     Manager<Tables, TypePack<EraseNegative>, TypePack<>> manager;
     const auto keep = manager.push_entity(Pos{1.0f});
     const auto drop = manager.push_entity(Pos{-1.0f});
-    const auto keepVel = manager.push_entity(Pos{2.0f}, Vel{});
-    const auto dropVel = manager.push_entity(Pos{-2.0f}, Vel{});
+    const auto keep_vel = manager.push_entity(Pos{2.0f}, Vel{});
+    const auto drop_vel = manager.push_entity(Pos{-2.0f}, Vel{});
 
     manager.execute();
     EXPECT_TRUE(manager.is_valid(keep));
     EXPECT_FALSE(manager.is_valid(drop));
-    EXPECT_TRUE(manager.is_valid(keepVel)) << "The entity knows its own table";
-    EXPECT_FALSE(manager.is_valid(dropVel));
+    EXPECT_TRUE(manager.is_valid(keep_vel)) << "The entity knows its own table";
+    EXPECT_FALSE(manager.is_valid(drop_vel));
 }
 
 TEST(Commands, EntityMatchesTheHandle) {
     Seen seen;
     Manager<Tables, TypePack<RecordEntities>, TypePack<Seen>> manager{seen};
     const auto pos = manager.push_entity(Pos{});
-    const auto posVel = manager.push_entity(Pos{}, Vel{});
+    const auto pos_vel = manager.push_entity(Pos{}, Vel{});
 
     manager.execute();
     ASSERT_EQ(seen.entities.size(), 2u);
-    EXPECT_EQ(seen.entities[0], (Entity{0, pos.id, pos.validityID})) << "Tables in listed order";
-    EXPECT_EQ(seen.entities[1], (Entity{1, posVel.id, posVel.validityID}));
+    EXPECT_EQ(seen.entities[0], (Entity{0, pos.id, pos.validity_id})) << "Tables in listed order";
+    EXPECT_EQ(seen.entities[1], (Entity{1, pos_vel.id, pos_vel.validity_id}));
 }
 
 TEST(Commands, EraseByHandle) {
@@ -180,15 +180,15 @@ TEST(Commands, QueueingNeedsExactlyOneMatchingTable) {
 
 TEST(Commands, QueryInfoFindsTheEntity) {
     using Info = detail::QueryInfo<EraseNegative>;
-    EXPECT_TRUE(Info::takesEntity);
+    EXPECT_TRUE(Info::takes_entity);
     EXPECT_TRUE((std::is_same_v<Info::Components, TypePack<Pos>>));
     EXPECT_TRUE((std::is_same_v<Info::Resources, TypePack<Cmds>>));
-    EXPECT_TRUE(Info::componentsFirst);
+    EXPECT_TRUE(Info::components_first);
 
-    EXPECT_FALSE(detail::QueryInfo<CountBefore>::takesEntity);
-    EXPECT_FALSE(detail::QueryInfo<decltype([](Entity, const Pos&) {})>::componentsFirst)
+    EXPECT_FALSE(detail::QueryInfo<CountBefore>::takes_entity);
+    EXPECT_FALSE(detail::QueryInfo<decltype([](Entity, const Pos&) {})>::components_first)
         << "The entity comes after the components";
-    EXPECT_FALSE(detail::QueryInfo<decltype([](const Pos&, Counts&, Entity) {})>::componentsFirst)
+    EXPECT_FALSE(detail::QueryInfo<decltype([](const Pos&, Counts&, Entity) {})>::components_first)
         << "And before the resources";
 }
 
@@ -206,11 +206,11 @@ TEST(Stages, FlattenKeepsRunOrder) {
 }
 
 TEST(Stages, ResourceOnlyFirstIsPerStage) {
-    EXPECT_TRUE(detail::eachStageResourceOnlyFirst(
+    EXPECT_TRUE(detail::each_stage_resource_only_first(
         TypePack<Stage<SpawnPos, CountBefore>, Stage<SpawnPos>>{}))
         << "Each stage starts afresh";
-    EXPECT_FALSE(detail::eachStageResourceOnlyFirst(TypePack<Stage<CountBefore, SpawnPos>>{}));
-    EXPECT_TRUE(detail::eachStageResourceOnlyFirst(TypePack<Stage<>, Stage<>>{}));
+    EXPECT_FALSE(detail::each_stage_resource_only_first(TypePack<Stage<CountBefore, SpawnPos>>{}));
+    EXPECT_TRUE(detail::each_stage_resource_only_first(TypePack<Stage<>, Stage<>>{}));
 }
 
 }  // namespace compecs

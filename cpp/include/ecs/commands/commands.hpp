@@ -37,8 +37,8 @@ class Commands<TypePack<Ts...>> {
         requires HasOneMatchingTable<TypePack<std::remove_cvref_t<Cs>...>, Ts...>
     auto push_entity(Cs&&... cs) {
         constexpr std::size_t index =
-            detail::matchingTableIndex<TypePack<std::remove_cvref_t<Cs>...>, Ts...>();
-        return std::get<index>(tables).queuePush(std::forward<Cs>(cs)...);
+            detail::matching_table_index<TypePack<std::remove_cvref_t<Cs>...>, Ts...>();
+        return std::get<index>(tables).queue_push(std::forward<Cs>(cs)...);
     }
 
     /**
@@ -48,21 +48,21 @@ class Commands<TypePack<Ts...>> {
     template <typename Table>
         requires OneOfTables<Table, Ts...>
     void erase_entity(EntityHandle<Table> handle) {
-        std::get<detail::tableIndex<Table, Ts...>()>(tables).queueErase(handle);
+        std::get<detail::table_index<Table, Ts...>()>(tables).queue_erase(handle);
     }
 
     // Queues an entity a query was given to be erased, the same as with its handle
     void erase_entity(Entity entity) {
         [&]<std::size_t... I>(std::index_sequence<I...>) {
-            ((entity.table == I ? eraseFrom<I>(entity) : void()), ...);
+            ((entity.table == I ? erase_from<I>(entity) : void()), ...);
         }(std::index_sequence_for<Ts...>{});
     }
 
    private:
     template <std::size_t I>
-    void eraseFrom(const Entity& entity) {
+    void erase_from(const Entity& entity) {
         using Table = std::tuple_element_t<I, std::tuple<Ts...>>;
-        std::get<I>(tables).queueErase(EntityHandle<Table>{entity.id, entity.validityID});
+        std::get<I>(tables).queue_erase(EntityHandle<Table>{entity.id, entity.validity_id});
     }
 
     std::tuple<Ts...>& tables;

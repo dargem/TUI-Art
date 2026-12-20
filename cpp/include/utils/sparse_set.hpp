@@ -52,7 +52,7 @@ class Handle {
 
     /// Returns the ID of the associated object
     [[nodiscard]]
-    ID getID() const {
+    ID get_id() const {
         return m_id;
     }
 
@@ -61,7 +61,7 @@ class Handle {
      * @return false if uninitialized or if the object has been erased from the vector, true
      * otherwise
      */
-    explicit operator bool() const { return isValid(); }
+    explicit operator bool() const { return is_valid(); }
 
     /** Check if the reference is associated with a vector and has a correct validity ID
      *
@@ -69,8 +69,8 @@ class Handle {
      * otherwise
      */
     [[nodiscard]]
-    bool isValid() const {
-        return m_vector && m_vector->isValid(m_id, m_validity_id);
+    bool is_valid() const {
+        return m_vector && m_vector->is_valid(m_id, m_validity_id);
     }
 
    private:
@@ -104,7 +104,7 @@ class SparseSet {
      */
     [[nodiscard]]
     ID push_back(const TObjectType& object) {
-        const ID id = getFreeSlot();
+        const ID id = get_free_slot();
         m_data.push_back(object);
         return id;
     }
@@ -118,7 +118,7 @@ class SparseSet {
     template <typename... TArgs>
     [[nodiscard]]
     ID emplace_back(TArgs&&... args) {
-        const ID id = getFreeSlot();
+        const ID id = get_free_slot();
         m_data.emplace_back(std::forward<TArgs>(args)...);
         return id;
     }
@@ -146,7 +146,7 @@ class SparseSet {
      *
      * @param idx The index in the data vector of the object to remove
      */
-    void eraseViaData(uint32_t idx) { erase(m_metadata[idx].rid); }
+    void erase_via_data(uint32_t idx) { erase(m_metadata[idx].rid); }
 
     /** Removes the object referenced by the handle from the vector
      *
@@ -156,8 +156,8 @@ class SparseSet {
         // Ensure the handle is from this vector
         assert(handle.m_vector == this);
         // Ensure the object hasn't already been erased
-        assert(handle.isValid());
-        erase(handle.getID());
+        assert(handle.is_valid());
+        erase(handle.get_id());
     }
 
     /** Return the index in the data vector of the object referenced by the provided ID
@@ -166,7 +166,7 @@ class SparseSet {
      * @return The index in the data vector associated with the ID
      */
     [[nodiscard]]
-    uint32_t getDataIndex(ID id) const {
+    uint32_t get_data_index(ID id) const {
         return m_indexes[id];
     }
 
@@ -207,10 +207,10 @@ class SparseSet {
      * @param id The ID of the object
      * @return A handle to the object
      */
-    Handle<TObjectType> createHandle(ID id) {
+    Handle<TObjectType> create_handle(ID id) {
         /* Ensure the object is valid. If the data index is greater than the current size
          * it means that it has been swapped and removed. */
-        assert(getDataIndex(id) < size());
+        assert(get_data_index(id) < size());
         return {id, m_metadata[m_indexes[id]].validity_id, this};
     }
 
@@ -219,7 +219,7 @@ class SparseSet {
      * @param idx The index of the object in the data vector
      * @return A handle to the object
      */
-    Handle<TObjectType> createHandleFromData(uint32_t idx) {
+    Handle<TObjectType> create_handle_from_data(uint32_t idx) {
         /* Ensure the object is valid. If the data index is greater than the current size
          * it means that it has been swapped and removed. */
         assert(idx < size());
@@ -233,7 +233,7 @@ class SparseSet {
      * @return True if the last known validity ID is equal to the current one
      */
     [[nodiscard]]
-    bool isValid(ID id, ID validity_id) const {
+    bool is_valid(ID id, ID validity_id) const {
         return validity_id == m_metadata[m_indexes[id]].validity_id;
     }
 
@@ -260,7 +260,7 @@ class SparseSet {
     void remove_if(TCallback&& predicate) {
         for (uint32_t i{0}; i < m_data.size();) {
             if (predicate(m_data[i])) {
-                eraseViaData(i);
+                erase_via_data(i);
             } else {
                 ++i;
             }
@@ -279,7 +279,7 @@ class SparseSet {
 
     /// Return the validity ID associated with the provided ID
     [[nodiscard]]
-    ID getValidityID(ID id) const {
+    ID get_validity_id(ID id) const {
         return m_metadata[m_indexes[id]].validity_id;
     }
 
@@ -287,14 +287,14 @@ class SparseSet {
     TObjectType* data() { return m_data.data(); }
 
     /// Returns a reference to the data vector
-    std::vector<TObjectType>& getData() { return m_data; }
+    std::vector<TObjectType>& get_data() { return m_data; }
 
     /// Returns a constant reference to the data vector
-    const std::vector<TObjectType>& getData() const { return m_data; }
+    const std::vector<TObjectType>& get_data() const { return m_data; }
 
     /// Returns the ID that would be used if an object was added
     [[nodiscard]]
-    ID getNextID() const {
+    ID get_next_id() const {
         // This means that we have available slots
         if (m_metadata.size() > m_data.size()) {
             return m_metadata[m_data.size()].rid;
@@ -314,7 +314,7 @@ class SparseSet {
     }
 
     [[nodiscard]]
-    bool isValidID(ID id) const {
+    bool is_valid_id(ID id) const {
         return id < m_indexes.size();
     }
 
@@ -325,8 +325,8 @@ class SparseSet {
      *
      * @return The ID of the newly created slot.
      */
-    ID getFreeSlot() {
-        const ID id = getFreeID();
+    ID get_free_slot() {
+        const ID id = get_free_id();
         m_indexes[id] = m_data.size();
         return id;
     }
@@ -337,7 +337,7 @@ class SparseSet {
      *
      * @return An ID of a free slot.
      */
-    ID getFreeID() {
+    ID get_free_id() {
         // This means that we have available slots
         if (m_metadata.size() > m_data.size()) {
             // Update the validity ID

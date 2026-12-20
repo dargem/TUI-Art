@@ -19,7 +19,7 @@ namespace compecs {
 template <typename T>
 concept TableQueryable = requires(T t) {
     T::RelevantTablesComponents;
-    t.getTable();
+    t.get_table();
 };
 
 template <typename T>
@@ -48,11 +48,11 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
                   "Each resource type can only be given to a manager once");
     static_assert(!OneOfPack<CommandsType, TypePack<Rs...>>,
                   "The manager makes its own Commands, don't give it one as a resource");
-    static_assert(detail::allComponentsFirst(Queries{}),
+    static_assert(detail::all_components_first(Queries{}),
                   "A query takes its components, then the Entity if it wants it, then resources");
-    static_assert(detail::allResourcesAvailable<TypePack<Rs..., CommandsType>>(Queries{}),
+    static_assert(detail::all_resources_available<TypePack<Rs..., CommandsType>>(Queries{}),
                   "A query takes a resource the manager wasn't given");
-    static_assert(detail::eachStageResourceOnlyFirst(Stages{}),
+    static_assert(detail::each_stage_resource_only_first(Stages{}),
                   "Within a stage, resource only queries must be listed before queries that take "
                   "components");
 
@@ -84,8 +84,8 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
         requires HasOneMatchingTable<TypePack<std::remove_cvref_t<Cs>...>, Ts...>
     auto push_entity(Cs&&... cs) {
         constexpr std::size_t index =
-            detail::matchingTableIndex<TypePack<std::remove_cvref_t<Cs>...>, Ts...>();
-        return std::get<index>(tables).pushBack(std::forward<Cs>(cs)...);
+            detail::matching_table_index<TypePack<std::remove_cvref_t<Cs>...>, Ts...>();
+        return std::get<index>(tables).push_back(std::forward<Cs>(cs)...);
     }
 
     /**
@@ -106,7 +106,7 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
     template <typename Table>
         requires OwnsTable<Table>
     [[nodiscard]] bool is_valid(EntityHandle<Table> entity_handle) const {
-        return std::get<Table>(tables).isValid(entity_handle);
+        return std::get<Table>(tables).is_valid(entity_handle);
     }
 
     /**
@@ -136,7 +136,7 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
     void run_stage(Stage<StageQs...>) {
         // Should add some level of parallelization later, within a stage
         (run_query(StageQs{}), ...);
-        std::apply([](auto&... table) { (table.applyQueued(), ...); }, tables);
+        std::apply([](auto&... table) { (table.apply_queued(), ...); }, tables);
     }
 
     /**
@@ -146,7 +146,7 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
     template <typename Query>
     void run_query(Query query) {
         using Info = detail::QueryInfo<Query>;
-        if constexpr (Info::resourceOnly) {
+        if constexpr (Info::resource_only) {
             std::apply(query, resources_for(typename Info::Resources{}));
         } else {
             [&]<std::size_t... I>(std::index_sequence<I...>) {
@@ -160,9 +160,9 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
     void run_query_on(Query& query, Table& table) {
         using Info = detail::QueryInfo<Query>;
         if constexpr (BoundedPacks<typename Info::Components, typename Table::ComponentTypePack>) {
-            if constexpr (Info::isLane) {
+            if constexpr (Info::is_lane) {
                 run_lanes(query, table);
-            } else if constexpr (Info::takesEntity) {
+            } else if constexpr (Info::takes_entity) {
                 run_per_entity_with_entity<TableIndex>(query, table);
             } else {
                 run_per_entity(query, table);
@@ -181,8 +181,8 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
 
         [&]<typename... Cs>(TypePack<Cs...>) {
             for (std::size_t i{}; i < table.size(); ++i) {
-                const auto handle = table.handleAt(i);
-                const Entity entity{TableIndex, handle.id, handle.validityID};
+                const auto handle = table.handle_at(i);
+                const Entity entity{TableIndex, handle.id, handle.validity_id};
                 std::apply(
                     [&](auto&... rs) { query(table.template column<Cs>()[i]..., entity, rs...); },
                     query_resources);

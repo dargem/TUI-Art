@@ -22,30 +22,30 @@ using utils::ID;
 
 namespace tui {
 
-TerminalDimensionToken TerminalStatus::addDimensionListener(
-    TerminalDimensionListener* newListener) {
-    ID id = listeners.push_back(newListener);
+TerminalDimensionToken TerminalStatus::add_dimension_listener(
+    TerminalDimensionListener* new_listener) {
+    ID id = listeners.push_back(new_listener);
     return TerminalDimensionToken{*this, id};
 }
 
-void TerminalStatus::removeDimensionListener(ID discardedID) { listeners.erase(discardedID); }
+void TerminalStatus::remove_dimension_listener(ID discarded_id) { listeners.erase(discarded_id); }
 
-TerminalDimension TerminalStatus::publishTerminalSize() {
-    TerminalDimension terminalDimension{getTerminalDimension()};
+TerminalDimension TerminalStatus::publish_terminal_size() {
+    TerminalDimension terminal_dimension{get_terminal_dimension()};
     // iterate over the underlying sparse vector array
-    for (TerminalDimensionListener* listener : listeners.getData()) {
-        listener->receiveTerminalSize(terminalDimension);
+    for (TerminalDimensionListener* listener : listeners.get_data()) {
+        listener->receive_terminal_size(terminal_dimension);
     }
 
-    return terminalDimension;
+    return terminal_dimension;
 }
 
-size_t TerminalStatus::getNumberListeners() const { return listeners.size(); }
+size_t TerminalStatus::get_number_listeners() const { return listeners.size(); }
 
-TerminalDimension TerminalStatus::queryTerminalSize() { return getTerminalDimension(); }
+TerminalDimension TerminalStatus::query_terminal_size() { return get_terminal_dimension(); }
 
 // Checks the current size of the terminal
-TerminalDimension TerminalStatus::getTerminalDimension() {
+TerminalDimension TerminalStatus::get_terminal_dimension() {
 #if defined(__linux__) || defined(__unix__)
     struct winsize dimension;
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &dimension) == -1) {

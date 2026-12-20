@@ -20,7 +20,7 @@ class alignas(S::bytes) FloatVec {
     typename S::__m data;
 
     // mem_addr must be aligned to BYTES
-    FloatVec(const float* mem_addr) : data(S::load_ps(checkAligned(mem_addr))) {}
+    FloatVec(const float* mem_addr) : data(S::load_ps(check_aligned(mem_addr))) {}
 
     // Explicit so an integer register (a plain uint32_t in scalar mode) can't silently convert
     explicit FloatVec(typename S::__m d) : data(d) {};
@@ -29,7 +29,7 @@ class alignas(S::bytes) FloatVec {
     static FloatVec splat(float val) { return FloatVec{S::set1_ps(val)}; }
 
     // mem_addr must be aligned to BYTES
-    void store(float* mem_addr) const { S::store_ps(checkAligned(mem_addr), data); }
+    void store(float* mem_addr) const { S::store_ps(check_aligned(mem_addr), data); }
 
     friend FloatVec operator+(const FloatVec& a, const FloatVec& b) {
         return FloatVec{S::add_ps(a.data, b.data)};
@@ -61,7 +61,7 @@ class alignas(S::bytes) FloatVec {
    private:
     // Asserts before the load/store, an aligned load from a misaligned address crashes on AVX
     template <typename T>
-    static T* checkAligned(T* mem_addr) {
+    static T* check_aligned(T* mem_addr) {
         assert(reinterpret_cast<uintptr_t>(mem_addr) % BYTES == 0 && "Misaligned SIMD address");
         return mem_addr;
     }

@@ -16,7 +16,7 @@ inline constexpr types::RGB BACKDROP{{0, 0, 0}};
 // query that takes components
 struct ClearSurface {
     void operator()(RenderTarget& target) const {
-        std::ranges::fill(target.surface.getView(), BACKDROP);
+        std::ranges::fill(target.surface.get_view(), BACKDROP);
     }
 };
 

@@ -1,5 +1,4 @@
-#ifndef COMPECS_TUPLES_HPP
-#define COMPECS_TUPLES_HPP
+#pragma once
 
 #include <concepts>
 #include <tuple>
@@ -34,5 +33,3 @@ struct TupleConvert<std::tuple<Ts...>> {
 };
 
 }  // namespace compecs
-
-#endif

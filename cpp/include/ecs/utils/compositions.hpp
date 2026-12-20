@@ -1,5 +1,4 @@
-#ifndef COMPECS_COMPOSITIONS_HPP
-#define COMPECS_COMPOSITIONS_HPP
+#pragma once
 
 #include "ecs/utils/packs.hpp"
 
@@ -107,4 +106,3 @@ concept IsIntersecting =
     IsTypePack<PackA> && IsTypePack<PackB> && detail::IsIntersectingImpl<PackA, PackB>::value;
 
 }  // namespace compecs
-#endif

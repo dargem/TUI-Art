@@ -21,15 +21,15 @@ struct Unused {
 };
 
 // queries are captureless lambdas, so they report back through these
-float posSum{};
-int posCount{};
-int posVelCount{};
+float pos_sum{};
+int pos_count{};
+int pos_vel_count{};
 
 using SumPositions = decltype([](const Pos& p) {
-    posSum += p.value;
-    ++posCount;
+    pos_sum += p.value;
+    ++pos_count;
 });
-using CountPosVel = decltype([](const Pos&, const Vel&) { ++posVelCount; });
+using CountPosVel = decltype([](const Pos&, const Vel&) { ++pos_vel_count; });
 
 using PosVelTable = ArchetypeTable<Pos, Vel>;
 using PosTable = ArchetypeTable<Pos>;
@@ -46,17 +46,17 @@ concept CanErase = requires(M m, H h) { m.erase_entity(h); };
 template <typename M, typename C, typename H>
 concept CanGet = requires(M m, H h) { m.template get<C>(h); };
 
-void resetCounters() {
-    posSum = 0;
-    posCount = 0;
-    posVelCount = 0;
+void reset_counters() {
+    pos_sum = 0;
+    pos_count = 0;
+    pos_vel_count = 0;
 }
 }  // namespace
 
 TEST(Manager, PushEntityGoesToMatchingTable) {
-    posSum = 0;
-    posCount = 0;
-    posVelCount = 0;
+    pos_sum = 0;
+    pos_count = 0;
+    pos_vel_count = 0;
     Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>, TypePack<>> manager;
 
     auto first = manager.push_entity(Pos{1}, Vel{5});
@@ -70,9 +70,9 @@ TEST(Manager, PushEntityGoesToMatchingTable) {
     EXPECT_EQ(third.id, 0u);
 
     manager.execute();
-    EXPECT_EQ(posCount, 3) << "Pos query runs over both tables";
-    EXPECT_FLOAT_EQ(posSum, 13.0f);
-    EXPECT_EQ(posVelCount, 2) << "Pos+Vel query only runs over the Pos+Vel table";
+    EXPECT_EQ(pos_count, 3) << "Pos query runs over both tables";
+    EXPECT_FLOAT_EQ(pos_sum, 13.0f);
+    EXPECT_EQ(pos_vel_count, 2) << "Pos+Vel query only runs over the Pos+Vel table";
 }
 
 TEST(Manager, PushEntityRequiresExactlyOneMatchingTable) {
@@ -91,7 +91,7 @@ TEST(Manager, PushEntityRequiresExactlyOneMatchingTable) {
 }
 
 TEST(Manager, EraseEntityRemovesOnlyThatEntity) {
-    resetCounters();
+    reset_counters();
     Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>, TypePack<>> manager;
 
     auto a = manager.push_entity(Pos{1}, Vel{});
@@ -101,37 +101,37 @@ TEST(Manager, EraseEntityRemovesOnlyThatEntity) {
     EXPECT_TRUE(manager.erase_entity(a));
 
     manager.execute();
-    EXPECT_EQ(posCount, 2);
-    EXPECT_FLOAT_EQ(posSum, 6.0f) << "Only a's position should be gone";
-    EXPECT_EQ(posVelCount, 1);
+    EXPECT_EQ(pos_count, 2);
+    EXPECT_FLOAT_EQ(pos_sum, 6.0f) << "Only a's position should be gone";
+    EXPECT_EQ(pos_vel_count, 1);
 
-    resetCounters();
+    reset_counters();
     EXPECT_TRUE(manager.erase_entity(b));
     EXPECT_TRUE(manager.erase_entity(c));
     manager.execute();
-    EXPECT_EQ(posCount, 0) << "Every table should be empty";
-    EXPECT_EQ(posVelCount, 0);
+    EXPECT_EQ(pos_count, 0) << "Every table should be empty";
+    EXPECT_EQ(pos_vel_count, 0);
 }
 
 TEST(Manager, EraseEntityUsesTheHandlesTable) {
-    resetCounters();
+    reset_counters();
     Manager<TypePack<PosVelTable, PosTable>, TypePack<SumPositions, CountPosVel>, TypePack<>> manager;
 
     // Both get ID 0, but in different tables
-    auto posVel = manager.push_entity(Pos{1}, Vel{});
+    auto pos_vel = manager.push_entity(Pos{1}, Vel{});
     auto pos = manager.push_entity(Pos{2});
-    ASSERT_EQ(posVel.id, pos.id);
+    ASSERT_EQ(pos_vel.id, pos.id);
 
     EXPECT_TRUE(manager.erase_entity(pos));
 
     manager.execute();
-    EXPECT_EQ(posCount, 1);
-    EXPECT_FLOAT_EQ(posSum, 1.0f) << "The Pos+Vel entity with the same ID must survive";
-    EXPECT_EQ(posVelCount, 1);
+    EXPECT_EQ(pos_count, 1);
+    EXPECT_FLOAT_EQ(pos_sum, 1.0f) << "The Pos+Vel entity with the same ID must survive";
+    EXPECT_EQ(pos_vel_count, 1);
 }
 
 TEST(Manager, EraseEntityRejectsStaleHandles) {
-    resetCounters();
+    reset_counters();
     Manager<TypePack<PosTable>, TypePack<SumPositions>, TypePack<>> manager;
 
     auto a = manager.push_entity(Pos{1});
@@ -144,8 +144,8 @@ TEST(Manager, EraseEntityRejectsStaleHandles) {
     EXPECT_FALSE(manager.erase_entity(a));
 
     manager.execute();
-    EXPECT_EQ(posCount, 1);
-    EXPECT_FLOAT_EQ(posSum, 8.0f);
+    EXPECT_EQ(pos_count, 1);
+    EXPECT_FLOAT_EQ(pos_sum, 8.0f);
 
     EXPECT_TRUE(manager.erase_entity(reused));
 }
@@ -189,13 +189,13 @@ TEST(Manager, QueryInfoSplitsComponentsFromResources) {
     using Info = detail::QueryInfo<ScaledPosVel>;
     EXPECT_TRUE((std::is_same_v<Info::Components, TypePack<Pos, Vel>>));
     EXPECT_TRUE((std::is_same_v<Info::Resources, TypePack<Scale, Total>>));
-    EXPECT_TRUE(Info::componentsFirst);
+    EXPECT_TRUE(Info::components_first);
 
-    EXPECT_TRUE(detail::QueryInfo<SumPositions>::componentsFirst) << "No resources is fine";
-    EXPECT_TRUE(detail::QueryInfo<decltype([](Total&) {})>::componentsFirst)
+    EXPECT_TRUE(detail::QueryInfo<SumPositions>::components_first) << "No resources is fine";
+    EXPECT_TRUE(detail::QueryInfo<decltype([](Total&) {})>::components_first)
         << "No components is fine";
-    EXPECT_FALSE(detail::QueryInfo<decltype([](Total&, const Pos&) {})>::componentsFirst);
-    EXPECT_FALSE(detail::QueryInfo<decltype([](const Pos&, Total&, const Vel&) {})>::componentsFirst);
+    EXPECT_FALSE(detail::QueryInfo<decltype([](Total&, const Pos&) {})>::components_first);
+    EXPECT_FALSE(detail::QueryInfo<decltype([](const Pos&, Total&, const Vel&) {})>::components_first);
 }
 
 TEST(Manager, QueriesReceiveResources) {
@@ -230,33 +230,33 @@ TEST(Manager, QueriesReceiveResourcesInTheirOwnOrder) {
 namespace {
 struct Ticks {
     int count{};
-    int callsSeen{-1};  // Total::calls when the tick ran
+    int calls_seen{-1};  // Total::calls when the tick ran
 };
 
 using Tick = decltype([](Ticks& ticks, const Total& total) {
     ++ticks.count;
-    ticks.callsSeen = total.calls;
+    ticks.calls_seen = total.calls;
 });
 
-int noArgRuns{};
-using NoArgs = decltype([] { ++noArgRuns; });
+int no_arg_runs{};
+using NoArgs = decltype([] { ++no_arg_runs; });
 }  // namespace
 
 TEST(Manager, ResourceOnlyQueriesRunOncePerExecute) {
-    EXPECT_TRUE(detail::QueryInfo<Tick>::resourceOnly);
-    EXPECT_TRUE(detail::QueryInfo<NoArgs>::resourceOnly);
-    EXPECT_FALSE(detail::QueryInfo<TotalPositions>::resourceOnly);
+    EXPECT_TRUE(detail::QueryInfo<Tick>::resource_only);
+    EXPECT_TRUE(detail::QueryInfo<NoArgs>::resource_only);
+    EXPECT_FALSE(detail::QueryInfo<TotalPositions>::resource_only);
 
     Total total;
     Ticks ticks;
-    noArgRuns = 0;
+    no_arg_runs = 0;
     Manager<TypePack<PosVelTable, PosTable>, TypePack<Tick, NoArgs, TotalPositions>,
             TypePack<Total, Ticks>>
         manager{total, ticks};
 
     manager.execute();
     EXPECT_EQ(ticks.count, 1) << "Runs even with no entities";
-    EXPECT_EQ(noArgRuns, 1);
+    EXPECT_EQ(no_arg_runs, 1);
 
     // Enough entities that each table is walked in more than one chunk
     for (int i{}; i < 40; ++i) {
@@ -265,40 +265,40 @@ TEST(Manager, ResourceOnlyQueriesRunOncePerExecute) {
     }
     manager.execute();
     EXPECT_EQ(ticks.count, 2) << "Once per execute, not per table, chunk or entity";
-    EXPECT_EQ(noArgRuns, 2);
-    EXPECT_EQ(ticks.callsSeen, 0) << "Runs before the queries that take components";
+    EXPECT_EQ(no_arg_runs, 2);
+    EXPECT_EQ(ticks.calls_seen, 0) << "Runs before the queries that take components";
     EXPECT_EQ(total.calls, 80);
 }
 
 TEST(Manager, ResourceOnlyQueriesMustComeFirst) {
-    EXPECT_TRUE(detail::resourceOnlyQueriesFirst<>());
-    EXPECT_TRUE((detail::resourceOnlyQueriesFirst<Tick, NoArgs, TotalPositions, SumPositions>()));
-    EXPECT_TRUE((detail::resourceOnlyQueriesFirst<Tick, NoArgs>())) << "All resource only";
-    EXPECT_TRUE((detail::resourceOnlyQueriesFirst<TotalPositions, SumPositions>()))
+    EXPECT_TRUE(detail::resource_only_queries_first<>());
+    EXPECT_TRUE((detail::resource_only_queries_first<Tick, NoArgs, TotalPositions, SumPositions>()));
+    EXPECT_TRUE((detail::resource_only_queries_first<Tick, NoArgs>())) << "All resource only";
+    EXPECT_TRUE((detail::resource_only_queries_first<TotalPositions, SumPositions>()))
         << "None resource only";
 
-    EXPECT_FALSE((detail::resourceOnlyQueriesFirst<TotalPositions, Tick>()));
-    EXPECT_FALSE((detail::resourceOnlyQueriesFirst<Tick, TotalPositions, NoArgs>()));
+    EXPECT_FALSE((detail::resource_only_queries_first<TotalPositions, Tick>()));
+    EXPECT_FALSE((detail::resource_only_queries_first<Tick, TotalPositions, NoArgs>()));
 }
 
 TEST(Manager, GetReadsAndWritesTheHandlesEntity) {
     Manager<TypePack<PosVelTable, PosTable>, TypePack<>, TypePack<>> manager;
 
     // Both get ID 0, but in different tables
-    auto posVel = manager.push_entity(Pos{1}, Vel{2});
+    auto pos_vel = manager.push_entity(Pos{1}, Vel{2});
     auto pos = manager.push_entity(Pos{3});
-    ASSERT_EQ(posVel.id, pos.id);
+    ASSERT_EQ(pos_vel.id, pos.id);
 
-    EXPECT_FLOAT_EQ(manager.get<Pos>(posVel).value, 1.0f);
-    EXPECT_FLOAT_EQ(manager.get<Vel>(posVel).value, 2.0f);
+    EXPECT_FLOAT_EQ(manager.get<Pos>(pos_vel).value, 1.0f);
+    EXPECT_FLOAT_EQ(manager.get<Vel>(pos_vel).value, 2.0f);
     EXPECT_FLOAT_EQ(manager.get<Pos>(pos).value, 3.0f) << "Same ID, different table";
 
     manager.get<Pos>(pos).value = 30;
     EXPECT_FLOAT_EQ(manager.get<Pos>(pos).value, 30.0f);
-    EXPECT_FLOAT_EQ(manager.get<Pos>(posVel).value, 1.0f) << "Write only reaches its own entity";
+    EXPECT_FLOAT_EQ(manager.get<Pos>(pos_vel).value, 1.0f) << "Write only reaches its own entity";
 
-    const auto& constManager = manager;
-    EXPECT_FLOAT_EQ(constManager.get<Pos>(pos).value, 30.0f);
+    const auto& const_manager = manager;
+    EXPECT_FLOAT_EQ(const_manager.get<Pos>(pos).value, 30.0f);
 }
 
 TEST(Manager, GetSeesChangesMadeByQueries) {
@@ -329,6 +329,34 @@ TEST(Manager, IsValidTracksErasure) {
     EXPECT_TRUE(manager.is_valid(reused));
     EXPECT_DEBUG_DEATH((void)manager.get<Pos>(a), "stale handle")
         << "Reading through a stale handle would give the reused entity's data";
+}
+
+TEST(Manager, DefaultHandleIsNeverValid) {
+    Manager<TypePack<PosVelTable, PosTable>, TypePack<>, TypePack<>> manager;
+    (void)manager.push_entity(Pos{});
+    (void)manager.push_entity(Pos{}, Vel{});
+    EXPECT_FALSE(manager.is_valid(EntityHandle<PosTable>{}));
+    EXPECT_FALSE(manager.is_valid(EntityHandle<PosVelTable>{}));
+    EXPECT_FALSE(manager.erase_entity(EntityHandle<PosTable>{}));
+}
+
+namespace {
+int noexcept_runs{};
+using NoexceptQuery = decltype([](const Pos&, Total& total) noexcept {
+    ++noexcept_runs;
+    ++total.calls;
+});
+}  // namespace
+
+TEST(Manager, NoexceptQueriesRun) {
+    noexcept_runs = 0;
+    Total total{};
+    Manager<TypePack<PosTable>, TypePack<NoexceptQuery>, TypePack<Total>> manager(total);
+    (void)manager.push_entity(Pos{});
+    (void)manager.push_entity(Pos{});
+    manager.execute();
+    EXPECT_EQ(noexcept_runs, 2);
+    EXPECT_EQ(total.calls, 2);
 }
 
 TEST(Manager, GetRequiresTheComponentAndOneOfItsTables) {

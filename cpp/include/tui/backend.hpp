@@ -18,29 +18,29 @@ class TerminalBackend : TerminalDimensionListener {
 
     // renders the canvas, packing it into the back buffer's cells first. The canvas must be the
     // terminal's width and PIXEL_ROWS_PER_CELL times its height, as last published
-    // backBufferCamera is the camera (in pixels) that was used in drawing it
-    void present(const types::PixelSurface& canvas, const types::Camera backBufferCamera);
+    // back_buffer_camera is the camera (in pixels) that was used in drawing it
+    void present(const types::PixelSurface& canvas, const types::Camera back_buffer_camera);
 
-    void receiveTerminalSize(TerminalDimension dimension) override;
+    void receive_terminal_size(TerminalDimension dimension) override;
 
    private:
     // Should be called when presentation ends
-    void cleanupPresentation(types::Camera backBufferCamera);
+    void cleanup_presentation(types::Camera back_buffer_camera);
 
     // logger
     setup::AppLogger& logger;
 
     // subscription for receiving terminal dimensions
-    TerminalDimensionToken dimensionSubscriptionToken;
+    TerminalDimensionToken dimension_subscription_token;
 
     // the front buffer is the buffer that is currently displayed
-    types::CellSurface frontBuffer;
+    types::CellSurface front_buffer;
 
     // the back buffer is the next frame as cells, packed from the canvas when presenting
-    types::CellSurface backBuffer;
+    types::CellSurface back_buffer;
 
     // the camera that was used in rendering the front buffer
-    types::Camera frontBufferCamera;
+    types::Camera front_buffer_camera;
 
     ansi::Printer& printer;
 };

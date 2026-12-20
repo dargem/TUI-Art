@@ -25,9 +25,9 @@ void PrintTo(const RGB& rgb, std::ostream* os) {
 void PrintTo(const ToneShift& ts, std::ostream* os) {
     *os << "ToneShift{";
     *os << "tone=";
-    PrintTo(ts.getTone(), os);
-    *os << ", shiftStrength=" << static_cast<int>(ts.getShiftStrength());
-    *os << ", accumulatedWeight=" << ts.getAccumulatedWeight();
+    PrintTo(ts.get_tone(), os);
+    *os << ", shift_strength=" << static_cast<int>(ts.get_shift_strength());
+    *os << ", accumulated_weight=" << ts.get_accumulated_weight();
     *os << "}";
 }
 
@@ -64,14 +64,14 @@ TEST(TypesTest, StyleEquality) {
 
     Style base{red, green, false};
     Style duplicate{red, green, false};
-    Style diffBold{red, green, true};
-    Style diffFg{green, green, false};
-    Style diffBg{red, red, false};
+    Style diff_bold{red, green, true};
+    Style diff_fg{green, green, false};
+    Style diff_bg{red, red, false};
 
     EXPECT_EQ(base, duplicate) << "Identical styles should be equal";
-    EXPECT_NE(base, diffBold) << "Different bold attribute should make styles unequal";
-    EXPECT_NE(base, diffFg) << "Different foreground constant should make styles unequal";
-    EXPECT_NE(base, diffBg) << "Different background constant should make styles unequal";
+    EXPECT_NE(base, diff_bold) << "Different bold attribute should make styles unequal";
+    EXPECT_NE(base, diff_fg) << "Different foreground constant should make styles unequal";
+    EXPECT_NE(base, diff_bg) << "Different background constant should make styles unequal";
 }
 
 TEST(TypesTest, CellEquality) {
@@ -79,14 +79,14 @@ TEST(TypesTest, CellEquality) {
     RGB green{0, 255, 0};
 
     Style style{red, green, false};
-    Style diffStyleProps{green, red, false};
+    Style diff_style_props{green, red, false};
 
     Cell base{style};
     Cell duplicate{style};
-    Cell cellDiffStyle{diffStyleProps};
+    Cell cell_diff_style{diff_style_props};
 
     EXPECT_EQ(base, duplicate) << "Identical cells should be equal";
-    EXPECT_NE(base, cellDiffStyle) << "Different styles should make them cells unequal";
+    EXPECT_NE(base, cell_diff_style) << "Different styles should make them cells unequal";
 }
 
 TEST(TypesTest, CellSize) {
@@ -108,7 +108,7 @@ TEST(TypesTest, LightPremultiplied) {
 
     {
         Light light(RGB_Initializer, 100);
-        RGB RGB_Premultiplied = light.getPremultipliedRGB();
+        RGB RGB_Premultiplied = light.get_premultiplied_rgb();
         EXPECT_NE(RGB_Premultiplied, RGB_Initializer)
             << "Shouldn't be equal if alpha is premultiplied and alpha != 255";
 
@@ -120,14 +120,14 @@ TEST(TypesTest, LightPremultiplied) {
 
     {
         Light light(RGB_Initializer, 255);
-        RGB RGB_Premultiplied = light.getPremultipliedRGB();
+        RGB RGB_Premultiplied = light.get_premultiplied_rgb();
         EXPECT_EQ(RGB_Premultiplied, RGB_Initializer)
             << "Should be equal since alpha == 255, premultiplied should be same as input";
     }
 
     {
         Light light(RGB_Initializer, 0);
-        RGB RGB_Premultiplied = light.getPremultipliedRGB();
+        RGB RGB_Premultiplied = light.get_premultiplied_rgb();
         EXPECT_EQ(RGB_Premultiplied, (RGB{0, 0, 0}))
             << "Should be equal since alpha = 0 its premultiplied to zero";
     }
@@ -141,18 +141,18 @@ TEST(TypesTest, LightBlends) {
     Light light{RGB_Initializer, 86};
     base.blend(light);  // blend the light with this
 
-    EXPECT_EQ(light.getPremultipliedRGB(), base.getPremultipliedRGB())
+    EXPECT_EQ(light.get_premultiplied_rgb(), base.get_premultiplied_rgb())
         << "Should be additively put together, the base was originally empty so should be same";
 
-    RGB oldRGB = base.getPremultipliedRGB();
-    Light blankLight{RGB_Initializer, 0};  // should be blank since 0 alpha
-    base.blend(blankLight);  // Shouldn't do anything since its a blank light being blended in
-    EXPECT_EQ(oldRGB, base.getPremultipliedRGB())
+    RGB old_rgb = base.get_premultiplied_rgb();
+    Light blank_light{RGB_Initializer, 0};  // should be blank since 0 alpha
+    base.blend(blank_light);  // Shouldn't do anything since its a blank light being blended in
+    EXPECT_EQ(old_rgb, base.get_premultiplied_rgb())
         << "Should be equivalent since a blank light was added";
     // not really needed but to ensure tests are independent
-    oldRGB = base.getPremultipliedRGB();
+    old_rgb = base.get_premultiplied_rgb();
     base.blend({{RGB_Initializer_2}, 30});  // blend it with another light
-    EXPECT_NE(oldRGB, base.getPremultipliedRGB()) << "Should be different after a blend";
+    EXPECT_NE(old_rgb, base.get_premultiplied_rgb()) << "Should be different after a blend";
 }
 
 TEST(TypesTest, LightBlendsOrderless) {
@@ -182,26 +182,26 @@ TEST(TypesTest, LightBlendsOrderless) {
 }
 
 TEST(TypesTest, LightApplies) {
-    Light nothingLight({30, 30, 30}, 0);  // has no alpha so should do nothing
+    Light nothing_light({30, 30, 30}, 0);  // has no alpha so should do nothing
 
     Cell cell{};
-    RGB lastFG = cell.style.fg;
-    RGB lastBG = cell.style.bg;
-    nothingLight.applyOn(cell);
-    for (size_t i{}; i < lastFG.colours.size(); ++i) {
-        EXPECT_EQ(cell.style.fg.colours[i], lastFG.colours[i]) << "Light should do nothing";
-        EXPECT_EQ(cell.style.bg.colours[i], lastBG.colours[i]) << "Light should do nothing";
+    RGB last_fg = cell.style.fg;
+    RGB last_bg = cell.style.bg;
+    nothing_light.apply_on(cell);
+    for (size_t i{}; i < last_fg.colours.size(); ++i) {
+        EXPECT_EQ(cell.style.fg.colours[i], last_fg.colours[i]) << "Light should do nothing";
+        EXPECT_EQ(cell.style.bg.colours[i], last_bg.colours[i]) << "Light should do nothing";
     }
 
-    Light somethingLight({50, 50, 50}, 120);
-    somethingLight.applyOn(cell);
-    EXPECT_NE(lastFG, cell.style.fg);
-    EXPECT_NE(lastFG, cell.style.bg);
+    Light something_light({50, 50, 50}, 120);
+    something_light.apply_on(cell);
+    EXPECT_NE(last_fg, cell.style.fg);
+    EXPECT_NE(last_fg, cell.style.bg);
 
     // the light applied should brighten it as its an additive proccess
-    for (size_t i{}; i < lastFG.colours.size(); ++i) {
-        EXPECT_GT(cell.style.fg.colours[i], lastFG.colours[i]);
-        EXPECT_GT(cell.style.bg.colours[i], lastBG.colours[i]);
+    for (size_t i{}; i < last_fg.colours.size(); ++i) {
+        EXPECT_GT(cell.style.fg.colours[i], last_fg.colours[i]);
+        EXPECT_GT(cell.style.bg.colours[i], last_bg.colours[i]);
     }
 }
 
@@ -212,30 +212,30 @@ TEST(TypesTest, ToneShiftSize) {
 }
 
 TEST(TypesTest, ToneShiftBlends) {
-    constexpr uint8_t initialShift{100};
+    constexpr uint8_t initial_shift{100};
 
-    ToneShift base{{50, 50, 50}, initialShift};
+    ToneShift base{{50, 50, 50}, initial_shift};
     ToneShift other{{50, 50, 50}, 100};
 
-    RGB oldTone = base.tone;
+    RGB old_tone = base.tone;
     base.blend(other);
-    EXPECT_EQ(oldTone, base.tone)
+    EXPECT_EQ(old_tone, base.tone)
         << "Blending two toneshifts of equal tone should still have the same tone output";
 
-    oldTone = base.tone;
+    old_tone = base.tone;
     base.blend({{100, 200, 37}, 0});
-    EXPECT_EQ(oldTone, base.tone)
-        << "Blending with another tone of shiftStrength 0 should have no impacts";
+    EXPECT_EQ(old_tone, base.tone)
+        << "Blending with another tone of shift_strength 0 should have no impacts";
 
     // midpoint blend should only assume equal weights if both ToneShifts are fresh.
-    ToneShift midpointBase{{50, 50, 50}, initialShift};
-    RGB midpointOldTone = midpointBase.tone;
-    ToneShift modifier{{200, 200, 200}, initialShift};
+    ToneShift midpoint_base{{50, 50, 50}, initial_shift};
+    RGB midpoint_old_tone = midpoint_base.tone;
+    ToneShift modifier{{200, 200, 200}, initial_shift};
 
-    midpointBase.blend(modifier);
-    for (size_t i{}; i < midpointOldTone.colours.size(); ++i) {
-        int expectedMeet = (int(midpointOldTone.colours[i]) + modifier.tone.colours[i]) / 2;
-        EXPECT_EQ(midpointBase.tone.colours[i], expectedMeet);
+    midpoint_base.blend(modifier);
+    for (size_t i{}; i < midpoint_old_tone.colours.size(); ++i) {
+        int expected_meet = (int(midpoint_old_tone.colours[i]) + modifier.tone.colours[i]) / 2;
+        EXPECT_EQ(midpoint_base.tone.colours[i], expected_meet);
     }
 }
 

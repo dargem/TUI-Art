@@ -91,9 +91,9 @@ struct LaneSignature {
     using Components = LanesComponents<LanesParams>::type;
     using Resources = DecayPack<OtherParams>::type;
 
-    static constexpr bool lanesFirst =
+    static constexpr bool lanes_first =
         std::is_same_v<Params, typename PackConcat<LanesParams, OtherParams>::type>;
-    static constexpr bool allOfS = AllLanesOf<LanesParams, S>;
+    static constexpr bool all_of_s = AllLanesOf<LanesParams, S>;
     static constexpr std::size_t width = LanesWidth<LanesParams>;
 };
 
@@ -109,20 +109,20 @@ struct QueryInfo {
 
     // Components, then the entity if taken, then resources, i.e. putting the split back together
     // in that order gives the original parameter list
-    static constexpr bool componentsFirst =
+    static constexpr bool components_first =
         std::is_same_v<ArgPack, typename PackConcat<Components, Entities, Resources>::type>;
 
     // Touches no tables, so it runs once per execute rather than once per entity
-    static constexpr bool resourceOnly = std::is_same_v<Components, TypePack<>>;
+    static constexpr bool resource_only = std::is_same_v<Components, TypePack<>>;
 
     // Given the Entity it's visiting alongside its components
-    static constexpr bool takesEntity = std::is_same_v<Entities, TypePack<Entity>>;
+    static constexpr bool takes_entity = std::is_same_v<Entities, TypePack<Entity>>;
 
-    static constexpr bool isLane = false;
+    static constexpr bool is_lane = false;
 
-    static_assert(takesEntity || std::is_same_v<Entities, TypePack<>>,
+    static_assert(takes_entity || std::is_same_v<Entities, TypePack<>>,
                   "A query can take the Entity at most once");
-    static_assert(!takesEntity || !resourceOnly,
+    static_assert(!takes_entity || !resource_only,
                   "A query taking an Entity must take components, the entity is what owns them");
 };
 
@@ -137,14 +137,14 @@ struct QueryInfo<Query> {
     using Components = Scalar::Components;
     using Resources = Scalar::Resources;
 
-    static constexpr bool componentsFirst = Scalar::lanesFirst;
-    static constexpr bool resourceOnly = false;
-    static constexpr bool takesEntity = false;
-    static constexpr bool isLane = true;
+    static constexpr bool components_first = Scalar::lanes_first;
+    static constexpr bool resource_only = false;
+    static constexpr bool takes_entity = false;
+    static constexpr bool is_lane = true;
 
     static_assert(!std::is_same_v<Components, TypePack<>>,
                   "A lane query must take at least one Lanes");
-    static_assert(Scalar::allOfS && Wide::allOfS,
+    static_assert(Scalar::all_of_s && Wide::all_of_s,
                   "A lane query's Lanes must all use the instruction set execute is given");
     static_assert(std::is_same_v<typename PackFilter<IsComponent, Resources>::Result, TypePack<>>,
                   "A lane query takes its components as Lanes<C, S>, not plain components");
@@ -154,15 +154,15 @@ struct QueryInfo<Query> {
 
 // True when no resource only query comes after a query that takes components
 template <typename... Qs>
-consteval bool resourceOnlyQueriesFirst() {
+consteval bool resource_only_queries_first() {
     // Trailing false so the array isn't empty when there are no queries
-    constexpr bool resourceOnly[]{QueryInfo<Qs>::resourceOnly..., false};
-    bool seenComponentQuery{};
-    for (bool isResourceOnly : resourceOnly) {
-        if (isResourceOnly && seenComponentQuery) {
+    constexpr bool resource_only[]{QueryInfo<Qs>::resource_only..., false};
+    bool seen_component_query{};
+    for (bool is_resource_only : resource_only) {
+        if (is_resource_only && seen_component_query) {
             return false;
         }
-        seenComponentQuery = seenComponentQuery || !isResourceOnly;
+        seen_component_query = seen_component_query || !is_resource_only;
     }
     return true;
 }
@@ -207,24 +207,24 @@ struct FlattenStages<TypePack<Ss...>> {
 
 // True when, within each stage, no resource only query comes after a query that takes components
 template <typename... Qs>
-consteval bool resourceOnlyQueriesFirst(Stage<Qs...>) {
-    return resourceOnlyQueriesFirst<Qs...>();
+consteval bool resource_only_queries_first(Stage<Qs...>) {
+    return resource_only_queries_first<Qs...>();
 }
 
 template <typename... Ss>
-consteval bool eachStageResourceOnlyFirst(TypePack<Ss...>) {
-    return (resourceOnlyQueriesFirst(Ss{}) && ...);
+consteval bool each_stage_resource_only_first(TypePack<Ss...>) {
+    return (resource_only_queries_first(Ss{}) && ...);
 }
 
 // True when every query takes its components, then the Entity if it wants it, then resources
 template <typename... Qs>
-consteval bool allComponentsFirst(TypePack<Qs...>) {
-    return (QueryInfo<Qs>::componentsFirst && ...);
+consteval bool all_components_first(TypePack<Qs...>) {
+    return (QueryInfo<Qs>::components_first && ...);
 }
 
 // True when every resource the queries take is one of Available
 template <typename Available, typename... Qs>
-consteval bool allResourcesAvailable(TypePack<Qs...>) {
+consteval bool all_resources_available(TypePack<Qs...>) {
     return (BoundedPacks<typename QueryInfo<Qs>::Resources, Available> && ...);
 }
 

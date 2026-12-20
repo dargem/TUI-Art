@@ -28,9 +28,9 @@ TEST(Logger, LogsIntoFile) {
     // open and clear the file
     const std::filesystem::path path{TEST_LOC};
     // opens for the file for writing and truncate file length 0 (empties it)
-    std::fstream logFile(path, std::ofstream::out | std::ofstream::trunc);
-    EXPECT_TRUE(logFile.is_open()) << "File should be opened";
-    logFile.close();
+    std::fstream log_file(path, std::ofstream::out | std::ofstream::trunc);
+    EXPECT_TRUE(log_file.is_open()) << "File should be opened";
+    log_file.close();
 
     // Log to the file
     std::optional<Logger<LogLevel::INFO>> logger{TEST_LOC};
@@ -38,11 +38,11 @@ TEST(Logger, LogsIntoFile) {
     // safely destroy the old logger
     logger.reset();
 
-    logFile.open(path, std::ios::in);
-    EXPECT_TRUE(logFile.is_open()) << "File should be opened";
+    log_file.open(path, std::ios::in);
+    EXPECT_TRUE(log_file.is_open()) << "File should be opened";
 
     std::string line;
-    std::getline(logFile, line);
+    std::getline(log_file, line);
 
     EXPECT_FALSE(line.empty()) << "Logged line should not be empty!";
     EXPECT_TRUE(line.contains(EXAMPLE_TXT))
@@ -54,9 +54,9 @@ TEST(Logger, LogsOnlyHigherLevelWarnings) {
     // open and clear the file
     const std::filesystem::path path{TEST_LOC};
     // opens for the file for writing and truncate file length 0 (empties it)
-    std::fstream logFile(path, std::ofstream::out | std::ofstream::trunc);
-    EXPECT_TRUE(logFile.is_open()) << "File should be opened";
-    logFile.close();
+    std::fstream log_file(path, std::ofstream::out | std::ofstream::trunc);
+    EXPECT_TRUE(log_file.is_open()) << "File should be opened";
+    log_file.close();
 
     // Log to the file
     std::optional<Logger<LogLevel::WARN>> logger{TEST_LOC};
@@ -65,11 +65,11 @@ TEST(Logger, LogsOnlyHigherLevelWarnings) {
     // safely destroy the old logger
     logger.reset();
 
-    logFile.open(path, std::ios::in);
-    EXPECT_TRUE(logFile.is_open()) << "File should be opened";
+    log_file.open(path, std::ios::in);
+    EXPECT_TRUE(log_file.is_open()) << "File should be opened";
 
     std::string line;
-    std::getline(logFile, line);
+    std::getline(log_file, line);
 
     EXPECT_FALSE(line.empty()) << "Logged line should not be empty!";
     EXPECT_FALSE(line.contains("INFO")) << "Should not log the INFO level message";

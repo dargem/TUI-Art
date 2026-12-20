@@ -44,13 +44,13 @@ struct Cell {
 struct Light {
     // rgb is stored premultiplied by alpha
     Light(RGB rgb, uint8_t alpha) {
-        rgbPremultiplied.r = rgb.r * double(alpha) / 255 + 0.5;
-        rgbPremultiplied.g = rgb.g * double(alpha) / 255 + 0.5;
-        rgbPremultiplied.b = rgb.b * double(alpha) / 255 + 0.5;
+        rgb_premultiplied.r = rgb.r * double(alpha) / 255 + 0.5;
+        rgb_premultiplied.g = rgb.g * double(alpha) / 255 + 0.5;
+        rgb_premultiplied.b = rgb.b * double(alpha) / 255 + 0.5;
     }
 
     // default construct everything to 0
-    Light() : rgbPremultiplied{}, alpha{} {}
+    Light() : rgb_premultiplied{}, alpha{} {}
 
     bool operator==(const Light& other) const = default;
 
@@ -58,29 +58,29 @@ struct Light {
     // this is a process where order of addition doesn't matter
     void blend(Light other) {
         // Simple saturated addition
-        for (size_t i{}; i < rgbPremultiplied.colours.size(); ++i) {
-            rgbPremultiplied.colours[i] = static_cast<uint8_t>(std::min(
-                255, int(rgbPremultiplied.colours[i]) + other.rgbPremultiplied.colours[i]));
+        for (size_t i{}; i < rgb_premultiplied.colours.size(); ++i) {
+            rgb_premultiplied.colours[i] = static_cast<uint8_t>(std::min(
+                255, int(rgb_premultiplied.colours[i]) + other.rgb_premultiplied.colours[i]));
         }
         alpha = static_cast<uint8_t>(std::min(255, int(alpha) + other.alpha));
     }
 
     // apply this light onto a cell
-    void applyOn(Cell& cell) const {
+    void apply_on(Cell& cell) const {
         // Simple saturated addition
-        for (size_t i{}; i < rgbPremultiplied.colours.size(); ++i) {
+        for (size_t i{}; i < rgb_premultiplied.colours.size(); ++i) {
             cell.style.bg.colours[i] = static_cast<uint8_t>(
-                std::min(255, int(rgbPremultiplied.colours[i]) + cell.style.bg.colours[i]));
+                std::min(255, int(rgb_premultiplied.colours[i]) + cell.style.bg.colours[i]));
             cell.style.fg.colours[i] = static_cast<uint8_t>(
-                std::min(255, int(rgbPremultiplied.colours[i]) + cell.style.fg.colours[i]));
+                std::min(255, int(rgb_premultiplied.colours[i]) + cell.style.fg.colours[i]));
         }
     }
 
     // shouldn't really be called, lilght is only for blending or applying on cells
-    RGB getPremultipliedRGB() const { return rgbPremultiplied; }
+    RGB get_premultiplied_rgb() const { return rgb_premultiplied; }
 
    private:
-    RGB rgbPremultiplied{};
+    RGB rgb_premultiplied{};
     uint8_t alpha{};
 };
 
@@ -90,42 +90,42 @@ struct Light {
 struct ToneShift {
     RGB tone{};  // The tone for moving towards
     // need to enforce that accumulated weight gets set to be same as shift strength at startup
-    ToneShift(RGB tone, uint8_t shiftStrength) :
+    ToneShift(RGB tone, uint8_t shift_strength) :
             tone{tone},
-            shiftStrength{shiftStrength},
-            accumulatedWeight{shiftStrength},
-            weightedToneSum{uint32_t(uint16_t(tone.r) * shiftStrength),
-                            uint32_t(uint16_t(tone.g) * shiftStrength),
-                            uint32_t(uint16_t(tone.b) * shiftStrength)} {}
+            shift_strength{shift_strength},
+            accumulated_weight{shift_strength},
+            weighted_tone_sum{uint32_t(uint16_t(tone.r) * shift_strength),
+                            uint32_t(uint16_t(tone.g) * shift_strength),
+                            uint32_t(uint16_t(tone.b) * shift_strength)} {}
 
     bool operator==(const ToneShift& other) const = default;
 
     // get a copy of tone
-    RGB getTone() const { return tone; }
-    uint8_t getShiftStrength() const { return shiftStrength; }
-    uint32_t getAccumulatedWeight() const { return accumulatedWeight; }
+    RGB get_tone() const { return tone; }
+    uint8_t get_shift_strength() const { return shift_strength; }
+    uint32_t get_accumulated_weight() const { return accumulated_weight; }
 
     // blend two tone shifts together
     void blend(ToneShift other) {
-        if (other.shiftStrength == 0) {
+        if (other.shift_strength == 0) {
             return;  // not going to be shifting anything
         }
 
-        for (size_t i{}; i < weightedToneSum.size(); ++i) {
-            weightedToneSum[i] += other.weightedToneSum[i];
+        for (size_t i{}; i < weighted_tone_sum.size(); ++i) {
+            weighted_tone_sum[i] += other.weighted_tone_sum[i];
         }
-        accumulatedWeight += other.accumulatedWeight;
+        accumulated_weight += other.accumulated_weight;
 
         for (size_t i{}; i < tone.colours.size(); ++i) {
-            tone.colours[i] = static_cast<uint8_t>((weightedToneSum[i] + accumulatedWeight / 2) /
-                                                   accumulatedWeight);
+            tone.colours[i] = static_cast<uint8_t>((weighted_tone_sum[i] + accumulated_weight / 2) /
+                                                   accumulated_weight);
         }
 
-        shiftStrength = int(shiftStrength) + int(other.shiftStrength) -
-                        (int(shiftStrength) * int(other.shiftStrength) + 127) / 255;
+        shift_strength = int(shift_strength) + int(other.shift_strength) -
+                        (int(shift_strength) * int(other.shift_strength) + 127) / 255;
     }
 
-    void applyOn(Cell& cell) const {
+    void apply_on(Cell& cell) const {
         for (size_t i{}; i < tone.colours.size(); ++i) {
             int w = tone.colours[i];  // wanted colour
 
@@ -133,18 +133,18 @@ struct ToneShift {
             // so that outputs are rounded to closest int effectively not just up/down.
             int c_1 = cell.style.fg.colours[i];  // current foreground colour
             cell.style.fg.colours[i] =
-                (c_1 * (255 - shiftStrength) + w * shiftStrength + 127) / 255;
+                (c_1 * (255 - shift_strength) + w * shift_strength + 127) / 255;
 
             int c_2 = cell.style.bg.colours[i];  // current background colour
             cell.style.bg.colours[i] =
-                (c_2 * (255 - shiftStrength) + w * shiftStrength + 127) / 255;
+                (c_2 * (255 - shift_strength) + w * shift_strength + 127) / 255;
         }
     }
 
    private:
-    uint8_t shiftStrength{};  // 255 strength would set them as the same, 0 would do nothing
-    uint32_t accumulatedWeight{};
-    std::array<uint32_t, 3> weightedToneSum{};
+    uint8_t shift_strength{};  // 255 strength would set them as the same, 0 would do nothing
+    uint32_t accumulated_weight{};
+    std::array<uint32_t, 3> weighted_tone_sum{};
 };
 
 // Viewer of the screen

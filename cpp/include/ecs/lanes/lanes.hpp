@@ -57,7 +57,7 @@ class Lanes : public detail::VecFor<typename C::ValueType, S>::type {
     using Traits = S;
 
     // Loads ELEMENTS components from first onwards. first must be aligned to Vec::BYTES
-    explicit Lanes(const C* first) : Vec(asValues(first)) {}
+    explicit Lanes(const C* first) : Vec(as_values(first)) {}
 
     explicit Lanes(const Vec& vec) : Vec(vec) {}
 
@@ -68,16 +68,16 @@ class Lanes : public detail::VecFor<typename C::ValueType, S>::type {
 
     // Writes the lanes over ELEMENTS components from first onwards. first must be aligned to
     // Vec::BYTES. Hides Vec::store so lanes can only be stored back to their own component
-    void store(C* first) const { Vec::store(asValues(first)); }
+    void store(C* first) const { Vec::store(as_values(first)); }
 
    private:
     // A LaneComponent is standard layout with its value as its only member, so a pointer to it is
     // also a pointer to its value
-    static const C::ValueType* asValues(const C* components) {
+    static const C::ValueType* as_values(const C* components) {
         return reinterpret_cast<const C::ValueType*>(components);
     }
 
-    static C::ValueType* asValues(C* components) {
+    static C::ValueType* as_values(C* components) {
         return reinterpret_cast<C::ValueType*>(components);
     }
 };

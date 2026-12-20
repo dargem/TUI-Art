@@ -37,15 +37,15 @@ TEST(Time, AdvanceAccumulates) {
 
 TEST(RenderTarget, ResizeOnlyReplacesOnChange) {
     RenderTarget target{PixelSurface{4, 4}};
-    target.surface.writeElement(WHITE, {1, 1});
+    target.surface.write_element(WHITE, {1, 1});
 
     target.resize(4, 4);
-    EXPECT_EQ(target.surface.getElement({1, 1}), WHITE) << "Same size keeps the pixels";
+    EXPECT_EQ(target.surface.get_element({1, 1}), WHITE) << "Same size keeps the pixels";
 
     target.resize(6, 2);
     EXPECT_EQ(target.surface.width, 6u);
     EXPECT_EQ(target.surface.height, 2u);
-    EXPECT_EQ(target.surface.getElement({1, 1}), RGB{}) << "A new size starts blank";
+    EXPECT_EQ(target.surface.get_element({1, 1}), RGB{}) << "A new size starts blank";
 }
 
 TEST(GameQueries, IntegrateMovesByVelocityTimesDt) {
@@ -68,9 +68,9 @@ TEST(GameQueries, IntegrateMovesByVelocityTimesDt) {
 
 TEST(GameQueries, ClearFillsWithBackdrop) {
     RenderTarget target{PixelSurface{3, 3}};
-    target.surface.writeElement(WHITE, {2, 2});
+    target.surface.write_element(WHITE, {2, 2});
     ClearSurface{}(target);
-    EXPECT_EQ(target.surface.getElement({2, 2}), BACKDROP);
+    EXPECT_EQ(target.surface.get_element({2, 2}), BACKDROP);
 }
 
 }  // namespace game

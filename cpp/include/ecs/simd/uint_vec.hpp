@@ -20,7 +20,7 @@ class alignas(S::bytes) UInt32Vec {
     typename S::__mi data;
     // mem_addr must be aligned to BYTES
     UInt32Vec(const uint32_t* mem_addr)
-            : data(S::load_si(reinterpret_cast<const typename S::__mi*>(checkAligned(mem_addr)))) {}
+            : data(S::load_si(reinterpret_cast<const typename S::__mi*>(check_aligned(mem_addr)))) {}
 
     UInt32Vec(typename S::__mi d) : data(d) {};
 
@@ -29,7 +29,7 @@ class alignas(S::bytes) UInt32Vec {
 
     // mem_addr must be aligned to BYTES
     void store(uint32_t* mem_addr) const {
-        S::store_si(reinterpret_cast<typename S::__mi*>(checkAligned(mem_addr)), data);
+        S::store_si(reinterpret_cast<typename S::__mi*>(check_aligned(mem_addr)), data);
     }
 
     friend UInt32Vec operator+(const UInt32Vec& a, const UInt32Vec& b) {
@@ -77,7 +77,7 @@ class alignas(S::bytes) UInt32Vec {
    private:
     // Asserts before the load/store, an aligned load from a misaligned address crashes on AVX
     template <typename T>
-    static T* checkAligned(T* mem_addr) {
+    static T* check_aligned(T* mem_addr) {
         assert(reinterpret_cast<uintptr_t>(mem_addr) % BYTES == 0 && "Misaligned SIMD address");
         return mem_addr;
     }
