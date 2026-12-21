@@ -1,9 +1,10 @@
 # compecs
 
-A compile time, header only ECS (entity component system) for C++23. Tables, queries and resources
-are all fixed in the manager's type, so which tables a query runs over, where an entity goes, and
-whether every resource a query asks for exists are all worked out by the compiler. A mistake is a
-compile error rather than a runtime surprise.
+A compile time, header only ECS (entity component system) for C++23. A manager is templated with
+Tables, queries and resource making it fixed at compile time. This allows for a lot of compile
+time calculations, which tables a query runs over and where an entity gets placed is found at
+compile time for. Additionally many bugs become compile time errors rather than popping up at
+runtime.
 
 ## Example
 
@@ -158,7 +159,7 @@ compile.
 
 ## Commands
 
-Adding or erasing an entity mid query could move the very components being iterated, so queries
+Adding or erasing an entity mid query could move the components being iterated, so queries
 queue changes instead. Any query can take `Commands<TypePack<Tables...>>&`, matching the manager's
 tables, so it's worth aliasing next to them as above.
 
@@ -207,16 +208,3 @@ struct Follow {
 It's read only. Tables don't change until the end of a stage, so its references stay good for the
 whole query. Lane queries can take it too, but a lane query stores its lanes back only after
 its `operator()` returns, so reading an entity in the batch being run gives its values from before.
-
-## Layout
-
-| Path | What's there |
-| --- | --- |
-| `components/` | The `Component` concept and `BasicComponent` |
-| `archetype/` | `ArchetypeTable`, `EntityHandle`, `Entity` |
-| `manager/` | `Manager` |
-| `query/` | `Stage`, `LaneQuery` and how a query's parameters are sorted |
-| `commands/` | `Commands` |
-| `lookup/` | `Lookup` |
-| `lanes/`, `simd/` | `Lanes` and the SIMD vector types and instruction sets |
-| `utils/` | Type packs and the compile time checks built on them |
