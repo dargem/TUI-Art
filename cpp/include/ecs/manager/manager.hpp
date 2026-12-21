@@ -9,6 +9,7 @@
 #include "ecs/archetype/archetype.hpp"
 #include "ecs/commands/commands.hpp"
 #include "ecs/components/component.hpp"
+#include "ecs/lookup/lookup.hpp"
 #include "ecs/query/query.hpp"
 #include "ecs/simd/traits.hpp"
 #include "ecs/utils/compositions.hpp"
@@ -32,13 +33,16 @@ class Manager {
 
 // Tables, Queries & Resources, Resources cannot be components. Queries are listed as Stages, e.g.
 // TypePack<Stage<Spawn>, Stage<Move, Draw>>, or plainly as one stage. Any query can take the
-// manager's own Commands as a resource to add and erase entities, applied at the end of the stage
+// manager's own Commands as a resource to add and erase entities, applied at the end of the stage,
+// and its own Lookup to read entities other than the one it's visiting
 template <typename... Ts, typename... Qs, typename... Rs>
     requires((HasComponentTypePack<Ts> && ...) && (!Component<Rs> && ...))
 class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
    public:
     // What queries take to add and erase entities
     using CommandsType = Commands<TypePack<Ts...>>;
+    // What queries take to read other entities
+    using LookupType = Lookup<TypePack<Ts...>>;
 
    private:
     using Stages = typename detail::AsStages<Qs...>::type;
@@ -48,10 +52,13 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
                   "Each resource type can only be given to a manager once");
     static_assert(!OneOfPack<CommandsType, TypePack<Rs...>>,
                   "The manager makes its own Commands, don't give it one as a resource");
+    static_assert(!OneOfPack<LookupType, TypePack<Rs...>>,
+                  "The manager makes its own Lookup, don't give it one as a resource");
     static_assert(detail::all_components_first(Queries{}),
                   "A query takes its components, then the Entity if it wants it, then resources");
-    static_assert(detail::all_resources_available<TypePack<Rs..., CommandsType>>(Queries{}),
-                  "A query takes a resource the manager wasn't given");
+    static_assert(
+        detail::all_resources_available<TypePack<Rs..., CommandsType, LookupType>>(Queries{}),
+        "A query takes a resource the manager wasn't given");
     static_assert(detail::each_stage_resource_only_first(Stages{}),
                   "Within a stage, resource only queries must be listed before queries that take "
                   "components");
@@ -61,9 +68,9 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
     static constexpr bool OwnsTable = OneOfTables<Table, Ts...>;
 
    public:
-    Manager(Rs&... rs) : tables(), resources(rs...), commands(tables) {}
+    Manager(Rs&... rs) : tables(), resources(rs...), commands(tables), lookup(tables) {}
 
-    // Commands refers to this manager's own tables, so a copy would queue onto the original's
+    // Commands and Lookup refer to this manager's own tables, so a copy would use the original's
     Manager(const Manager&) = delete;
     Manager& operator=(const Manager&) = delete;
 
@@ -245,9 +252,8 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
             std::tuple<std::remove_cvref_t<Params>...> lanes{std::remove_cvref_t<Params>{
                 column_at<typename std::remove_cvref_t<Params>::ComponentType>(table, index)}...};
 
-            std::apply(
-                [&](auto&... ls) { query.template execute<S>(ls..., resource<Rq>()...); },
-                lanes);
+            std::apply([&](auto&... ls) { query.template execute<S>(ls..., resource<Rq>()...); },
+                       lanes);
 
             [&]<std::size_t... I>(std::index_sequence<I...>) {
                 (store_if_written<Params>(std::get<I>(lanes), table, index), ...);
@@ -275,11 +281,13 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
         return {resource<Rq>()...};
     }
 
-    // One resource, the manager's own Commands or one it was given
+    // One resource, the manager's own Commands or Lookup, or one it was given
     template <typename R>
     R& resource() {
         if constexpr (std::is_same_v<R, CommandsType>) {
             return commands;
+        } else if constexpr (std::is_same_v<R, LookupType>) {
+            return lookup;
         } else {
             return std::get<R&>(resources);
         }
@@ -288,6 +296,7 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
     std::tuple<Ts...> tables;
     std::tuple<Rs&...> resources;  // The manager does not own resources
     CommandsType commands;         // Queues onto tables, so declared after them
+    LookupType lookup;             // Reads tables, so declared after them
 };
 
 }  // namespace compecs

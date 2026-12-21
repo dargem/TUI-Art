@@ -126,7 +126,7 @@ parameters are, in order:
 1. **Components** it reads or writes, taken by `const&` or `&`.
 2. Optionally **`Entity`**, the entity being visited (see [Commands](#commands)).
 3. **Resources**: anything that isn't a component, given to the manager when it's built, plus the
-   manager's own `Commands`.
+   manager's own `Commands` and `Lookup`.
 
 The manager runs a query once for each entity in every table holding all its components. A query
 taking no components only touches resources, so it runs once per `execute`. Within a stage, those
@@ -172,6 +172,41 @@ A query that takes `Entity` is given the entity it's visiting, between its compo
 resources. Unlike `EntityHandle<Table>`, an `Entity` records the table by its position, so one query
 can run over several tables and still erase what it visits. Lane queries can't take one.
 
+## Lookup
+
+A query only sees the components of the entity it's visiting. To read another entity, such as the
+branch a house sits on, it takes `const Lookup<TypePack<Tables...>>&`, matching the manager's
+tables like `Commands` does:
+
+```cpp
+using Look = Lookup<Tables>;
+
+struct Parent {
+    using component_tag = void;
+    Entity entity{};
+};
+
+struct Follow {
+    void operator()(Pos& pos, const Parent& parent, const Look& lookup) const {
+        if (lookup.is_valid(parent.entity)) {
+            pos = lookup.get<Pos>(parent.entity);
+        }
+    }
+};
+```
+
+- `get<C>(handle)` and `is_valid(handle)` take an `EntityHandle<Table>`. `get` doesn't compile if
+  that table has no `C`.
+- `get<C>(entity)` and `is_valid(entity)` take an `Entity`, whose table is only known at runtime.
+  `get` compiles if any table has `C` and asserts that the entity's table does. A null `Entity`, or
+  one whose table index is out of range, is invalid.
+- `get` asserts the entity is valid, so check `is_valid` first if it might have been erased. An
+  entity queued through `Commands` isn't valid until the end of its stage.
+
+It's read only. Tables don't change until the end of a stage, so its references stay good for the
+whole query. Lane queries can take it too, but a lane query stores its lanes back only after
+`execute` returns, so reading an entity in the batch being run gives its values from before.
+
 ## Layout
 
 | Path | What's there |
@@ -181,5 +216,6 @@ can run over several tables and still erase what it visits. Lane queries can't t
 | `manager/` | `Manager` |
 | `query/` | `Stage`, `LaneQuery` and how a query's parameters are sorted |
 | `commands/` | `Commands` |
+| `lookup/` | `Lookup` |
 | `lanes/`, `simd/` | `Lanes` and the SIMD vector types and instruction sets |
 | `utils/` | Type packs and the compile time checks built on them |
