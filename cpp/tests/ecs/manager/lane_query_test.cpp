@@ -50,15 +50,15 @@ constexpr std::size_t WIDTH = Lanes<X>::ELEMENTS;
 
 struct Integrate {
     template <typename S>
-    static void execute(Lanes<X, S>& x, const Lanes<DX, S>& dx, const Step& step) {
+    static void operator()(Lanes<X, S>& x, const Lanes<DX, S>& dx, const Step& step) {
         x += dx * FloatVec<S>::splat(step.size);
     }
 };
 
-// A non static execute. Takes DX by value, so its change must not reach the table
+// A non static operator(). Takes DX by value, so its change must not reach the table
 struct CountElements {
     template <typename S>
-    void execute(const Lanes<X, S>&, Lanes<DX, S> dx, Seen& seen) {
+    void operator()(const Lanes<X, S>&, Lanes<DX, S> dx, Seen& seen) {
         dx += FloatVec<S>::splat(100.0f);
         seen.elements += Lanes<X, S>::ELEMENTS;
         if constexpr (std::is_same_v<S, simd_traits::Scalar>) {
@@ -71,21 +71,26 @@ struct CountElements {
 
 struct BumpIds {
     template <typename S>
-    static void execute(Lanes<Id, S>& id) {
+    static void operator()(Lanes<Id, S>& id) {
         id += Int32Vec<S>::splat(1);
     }
 };
 
 using SumX = decltype([](const X& x, Sum& sum) { sum.total += x; });
 
+using BumpIdsLambda =
+    decltype([]<typename S>(Lanes<Id, S>& id) { id += Int32Vec<S>::splat(1); });
+
 using MovingTable = ArchetypeTable<X, DX, Label>;
 using StillTable = ArchetypeTable<X>;
 }  // namespace
 
-TEST(LaneQuery, RecognisedByTemplatedExecute) {
+TEST(LaneQuery, RecognisedByTemplatedCallOperator) {
     EXPECT_TRUE(LaneQuery<Integrate>);
     EXPECT_TRUE(LaneQuery<CountElements>);
+    EXPECT_TRUE(LaneQuery<BumpIdsLambda>);
     EXPECT_FALSE(LaneQuery<SumX>);
+    EXPECT_FALSE(LaneQuery<decltype([](auto&) {})>) << "operator()<Scalar> exists, but not Lanes";
 
     using Info = detail::QueryInfo<Integrate>;
     EXPECT_TRUE(Info::is_lane);
@@ -161,6 +166,21 @@ TEST(LaneQuery, IntegerLanes) {
     for (std::size_t i{}; i < count; ++i) {
         EXPECT_EQ(static_cast<int32_t>(manager.get<Id>(handles[i])),
                   static_cast<int32_t>(i) * 10 + 2);
+    }
+}
+
+TEST(LaneQuery, RunsATemplatedLambda) {
+    Manager<TypePack<ArchetypeTable<Id>>, TypePack<BumpIds, BumpIdsLambda>, TypePack<>> manager;
+    const std::size_t count = WIDTH + 2;
+    std::vector<EntityHandle<ArchetypeTable<Id>>> handles;
+    for (std::size_t i{}; i < count; ++i) {
+        handles.push_back(manager.push_entity(Id{static_cast<int32_t>(i)}));
+    }
+    manager.execute();
+
+    for (std::size_t i{}; i < count; ++i) {
+        EXPECT_EQ(static_cast<int32_t>(manager.get<Id>(handles[i])), static_cast<int32_t>(i) + 2)
+            << "Bumped once by the struct, once by the lambda";
     }
 }
 

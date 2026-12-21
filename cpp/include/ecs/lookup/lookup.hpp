@@ -21,7 +21,7 @@ class Lookup {
 // Used to allow queries to read other entities. A query gets the lookup by taking a
 // Lookup<TypePack<Ts..>>& with the manager's own tables. In practice alias it by using
 // e.g. using Lookup = compecs::Lookup<Tables>. It gets the component but it is readonly.
-// A lane query writes its lanes back only after its execute returns, so reading an
+// A lane query writes its lanes back only after its operator() returns, so reading an
 // entity in the batch being run gives its values from before that batch.
 template <typename... Ts>
 class Lookup<TypePack<Ts...>> {

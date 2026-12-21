@@ -252,8 +252,8 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
             std::tuple<std::remove_cvref_t<Params>...> lanes{std::remove_cvref_t<Params>{
                 column_at<typename std::remove_cvref_t<Params>::ComponentType>(table, index)}...};
 
-            std::apply([&](auto&... ls) { query.template execute<S>(ls..., resource<Rq>()...); },
-                       lanes);
+            // S is deduced from the lanes
+            std::apply([&](auto&... ls) { query(ls..., resource<Rq>()...); }, lanes);
 
             [&]<std::size_t... I>(std::index_sequence<I...>) {
                 (store_if_written<Params>(std::get<I>(lanes), table, index), ...);

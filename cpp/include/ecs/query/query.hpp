@@ -18,16 +18,39 @@ namespace compecs {
 template <typename... Queries>
 struct Stage {};
 
-// A query run over lanes of components rather than one entity at a time. It's a class with an
-// execute templated on the instruction set, taking its components as Lanes then any resources:
+namespace detail {
+
+template <typename T>
+inline constexpr bool IsScalarLanes = false;
+
+template <typename C>
+inline constexpr bool IsScalarLanes<Lanes<C, simd_traits::Scalar>> = true;
+
+// True when the first parameter is scalar Lanes. Keeps a generic lambda like [](auto& x) out of
+// LaneQuery, whose operator()<Scalar> exists too but just makes x a simd_traits::Scalar&
+template <typename Pack>
+inline constexpr bool FirstIsScalarLanes = false;
+
+template <typename P, typename... Ps>
+inline constexpr bool FirstIsScalarLanes<TypePack<P, Ps...>> =
+    IsScalarLanes<std::remove_cvref_t<P>>;
+
+}  // namespace detail
+
+// A query run over lanes of components rather than one entity at a time. It's a class or lambda
+// with an operator() templated on the instruction set, taking its components as Lanes then any
+// resources:
 //     struct Integrate {
 //         template <typename S>
-//         static void execute(Lanes<Pos, S>& pos, const Lanes<Vel, S>& vel, const Dt& dt);
+//         static void operator()(Lanes<Pos, S>& pos, const Lanes<Vel, S>& vel, const Dt& dt);
 //     };
+// or []<typename S>(Lanes<Pos, S>& pos, const Lanes<Vel, S>& vel, const Dt& dt) { ... }.
 // The manager runs it with full width lanes, then one entity at a time with simd_traits::Scalar
 // for what's left over. Lanes taken by non const reference are stored back to the table
 template <typename Q>
-concept LaneQuery = requires { &Q::template execute<simd_traits::Scalar>; };
+concept LaneQuery = requires { &Q::template operator()<simd_traits::Scalar>; } &&
+                    detail::FirstIsScalarLanes<typename Disassemble<
+                        decltype(&Q::template operator()<simd_traits::Scalar>)>::ArgPack>;
 
 namespace detail {
 
@@ -81,10 +104,10 @@ template <typename Param>
 inline constexpr bool WritesBack =
     std::is_lvalue_reference_v<Param> && !std::is_const_v<std::remove_reference_t<Param>>;
 
-// The parameters of a lane query's execute for instruction set S
+// The parameters of a lane query's operator() for instruction set S
 template <LaneQuery Query, typename S>
 struct LaneSignature {
-    using Params = typename Disassemble<decltype(&Query::template execute<S>)>::ArgPack;
+    using Params = typename Disassemble<decltype(&Query::template operator()<S>)>::ArgPack;
     using LanesParams = PackFilter<IsLanesParam, Params>::Result;
     using OtherParams = PackFilter<IsNotLanesParam, Params>::Result;
 
@@ -126,7 +149,7 @@ struct QueryInfo {
                   "A query taking an Entity must take components, the entity is what owns them");
 };
 
-// The same split for a lane query, read from its execute's Lanes and other parameters
+// The same split for a lane query, read from its operator()'s Lanes and other parameters
 template <LaneQuery Query>
 struct QueryInfo<Query> {
    private:
@@ -145,7 +168,7 @@ struct QueryInfo<Query> {
     static_assert(!std::is_same_v<Components, TypePack<>>,
                   "A lane query must take at least one Lanes");
     static_assert(Scalar::all_of_s && Wide::all_of_s,
-                  "A lane query's Lanes must all use the instruction set execute is given");
+                  "A lane query's Lanes must all use the instruction set operator() is given");
     static_assert(std::is_same_v<typename PackFilter<IsComponent, Resources>::Result, TypePack<>>,
                   "A lane query takes its components as Lanes<C, S>, not plain components");
     static_assert(IsUniquePackTypes<Components>, "A lane query can only take each component once");

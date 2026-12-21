@@ -72,8 +72,8 @@ struct Target {
 // Adds the target's Vel to every PosVelTable entity, a whole register at a time
 struct AddTargetVel {
     template <typename S>
-    static void execute(Lanes<Pos, S>& pos, const Lanes<Vel, S>&, const Look& lookup,
-                        const Target& target) {
+    static void operator()(Lanes<Pos, S>& pos, const Lanes<Vel, S>&, const Look& lookup,
+                           const Target& target) {
         pos += FloatVec<S>::splat(lookup.get<Vel>(target.handle));
     }
 };

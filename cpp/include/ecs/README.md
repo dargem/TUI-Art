@@ -45,7 +45,7 @@ struct SpawnOne {
 
 struct Integrate {  // SIMD, a whole register of entities per call
     template <typename S>
-    static void execute(Lanes<Pos, S>& pos, const Lanes<Vel, S>& vel, const Time& time) {
+    static void operator()(Lanes<Pos, S>& pos, const Lanes<Vel, S>& vel, const Time& time) {
         pos += vel * FloatVec<S>::splat(time.dt);
     }
 };
@@ -134,8 +134,9 @@ must be listed before queries that take components.
 
 ### SIMD lane queries
 
-A query with a static `execute` templated on the instruction set is run over whole registers of
-entities at a time, then one at a time for any left over. It takes its components as `Lanes<C, S>`,
+A query whose `operator()` is templated on the instruction set is run over whole registers of
+entities at a time, then one at a time for any left over. It can be a class or a lambda like
+`[]<typename S>(Lanes<Pos, S>& pos) { ... }`. It takes its components as `Lanes<C, S>`, first,
 and lanes it takes by non `const` reference are written back. Lane components must be a single
 `float`, `int32_t` or `uint32_t`, as a `BasicComponent` of one of those is. A table can still hold
 other components alongside them.
@@ -205,7 +206,7 @@ struct Follow {
 
 It's read only. Tables don't change until the end of a stage, so its references stay good for the
 whole query. Lane queries can take it too, but a lane query stores its lanes back only after
-`execute` returns, so reading an entity in the batch being run gives its values from before.
+its `operator()` returns, so reading an entity in the batch being run gives its values from before.
 
 ## Layout
 
