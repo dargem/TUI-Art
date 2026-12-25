@@ -133,6 +133,24 @@ The manager runs a query once for each entity in every table holding all its com
 taking no components only touches resources, so it runs once per `execute`. Within a stage, those
 must be listed before queries that take components.
 
+### Required and Excluded
+
+A query struct can narrow the tables it runs over beyond the components it takes. `Required` lists
+components an entity must also have, and `Excluded` lists ones it must not have:
+
+```cpp
+struct MoveUnfrozen {
+    using Required = TypePack<Moving>;  // a tag, needed but not read
+    using Excluded = TypePack<Frozen>;
+    void operator()(Pos& pos, const Vel& vel);
+};
+```
+
+Either can be left out. Both must hold only components. A query can't list a component it already
+takes in `Required`, or put one in `Excluded` that it takes or requires. A query that takes no
+components runs once rather than per entity, so it can't declare either. Lane queries declare them
+the same way.
+
 ### SIMD lane queries
 
 A query whose `operator()` is templated on the instruction set is run over whole registers of

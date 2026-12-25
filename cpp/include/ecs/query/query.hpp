@@ -48,9 +48,10 @@ inline constexpr bool FirstIsScalarLanes<TypePack<P, Ps...>> =
 // The manager runs it with full width lanes, then one entity at a time with simd_traits::Scalar
 // for what's left over. Lanes taken by non const reference are stored back to the table
 template <typename Q>
-concept LaneQuery = requires { &Q::template operator()<simd_traits::Scalar>; } &&
-                    detail::FirstIsScalarLanes<typename Disassemble<
-                        decltype(&Q::template operator()<simd_traits::Scalar>)>::ArgPack>;
+concept LaneQuery =
+    requires { &Q::template operator()<simd_traits::Scalar>; } &&
+    detail::FirstIsScalarLanes<
+        typename Disassemble<decltype(&Q::template operator()<simd_traits::Scalar>)>::ArgPack>;
 
 namespace detail {
 
@@ -67,6 +68,11 @@ struct IsLanesParam : std::bool_constant<IsLanes<std::remove_cvref_t<T>>> {};
 
 template <typename T>
 struct IsNotLanesParam : std::bool_constant<!IsLanes<std::remove_cvref_t<T>>> {};
+
+// True when every type in Pack is a component
+template <typename Pack>
+inline constexpr bool AllComponents =
+    std::is_same_v<typename PackFilter<IsNotComponent, Pack>::Result, TypePack<>>;
 
 template <typename Pack>
 struct DecayPack;
@@ -113,7 +119,6 @@ struct LaneSignature {
 
     using Components = LanesComponents<LanesParams>::type;
     using Resources = DecayPack<OtherParams>::type;
-    
 
     static constexpr bool lanes_first =
         std::is_same_v<Params, typename PackConcat<LanesParams, OtherParams>::type>;
@@ -121,8 +126,8 @@ struct LaneSignature {
     static constexpr std::size_t width = LanesWidth<LanesParams>;
 };
 
-// Splits a query's parameters into components (read from tables), optionally the Entity being
-// visited, then resources (given to the manager), e.g. [](Pos&, const Vel&, Entity, Clock&) has
+// Splits a query's parameters into components, optionally the Entity being visited, 
+// then resources (given to the manager), e.g. [](Pos&, const Vel&, Entity, Clock&) has
 // components <Pos, Vel>, takes the entity and has resources <Clock>
 template <typename Query>
 struct QueryInfo {
@@ -130,6 +135,15 @@ struct QueryInfo {
     using Components = PackFilter<IsComponent, ArgPack>::Result;
     using Entities = PackFilter<IsEntityParam, ArgPack>::Result;
     using Resources = PackFilter<IsResourceParam, ArgPack>::Result;
+
+   private:
+    using DeclaredRequiredPack = FunctionInfo<Query>::DeclaredRequiredPack;
+
+   public:
+    // What a table must hold for the query to run over it: the components it takes plus its
+    // Required, and what it must not hold: its Excluded
+    using RequiredComponents = PackConcat<Components, DeclaredRequiredPack>::type;
+    using ExcludedComponents = FunctionInfo<Query>::ExcludedPack;
 
     // Components, then the entity if taken, then resources, i.e. putting the split back together
     // in that order gives the original parameter list
@@ -148,6 +162,12 @@ struct QueryInfo {
                   "A query can take the Entity at most once");
     static_assert(!takes_entity || !resource_only,
                   "A query taking an Entity must take components, the entity is what owns them");
+    static_assert(AllComponents<DeclaredRequiredPack>, "A query's Required must all be components");
+    static_assert(AllComponents<ExcludedComponents>, "A query's Excluded must all be components");
+    static_assert(!resource_only || (std::is_same_v<DeclaredRequiredPack, TypePack<>> &&
+                                     std::is_same_v<ExcludedComponents, TypePack<>>),
+                  "A query taking no components runs once, not per entity, so Required and "
+                  "Excluded would be ignored");
 };
 
 // The same split for a lane query, read from its operator()'s Lanes and other parameters
@@ -156,10 +176,15 @@ struct QueryInfo<Query> {
    private:
     using Scalar = LaneSignature<Query, simd_traits::Scalar>;
     using Wide = LaneSignature<Query, simd_traits::Set>;
+    using DeclaredRequiredPack = DeclaredRequired<Query>::type;
 
    public:
     using Components = Scalar::Components;
     using Resources = Scalar::Resources;
+
+    // As for other queries, but the components taken are the ones inside the Lanes
+    using RequiredComponents = PackConcat<Components, DeclaredRequiredPack>::type;
+    using ExcludedComponents = DeclaredExcluded<Query>::type;
 
     static constexpr bool components_first = Scalar::lanes_first;
     static constexpr bool resource_only = false;
@@ -174,6 +199,13 @@ struct QueryInfo<Query> {
                   "A lane query takes its components as Lanes<C, S>, not plain components");
     static_assert(IsUniquePackTypes<Components>, "A lane query can only take each component once");
     static_assert(!OneOfPack<Entity, Resources>, "A lane query can't take an Entity");
+    static_assert(AllComponents<DeclaredRequiredPack>, "A query's Required must all be components");
+    static_assert(AllComponents<ExcludedComponents>, "A query's Excluded must all be components");
+    static_assert(!IsIntersecting<Components, DeclaredRequiredPack>,
+                  "Required repeats a component already taken as Lanes, it is already required");
+    static_assert(
+        !IsIntersecting<RequiredComponents, ExcludedComponents>,
+        "Excluded overlaps with Required or the Lanes taken, the query could never match");
 };
 
 // True when no resource only query comes after a query that takes components

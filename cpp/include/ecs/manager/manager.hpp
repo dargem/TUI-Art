@@ -148,7 +148,7 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
 
     /**
      * @brief Runs one query: once if it only takes resources, else over every table holding its
-     * components
+     * components and Required, and none of its Excluded
      */
     template <typename Query>
     void run_query(Query query) {
@@ -166,7 +166,9 @@ class Manager<TypePack<Ts...>, TypePack<Qs...>, TypePack<Rs...>> {
     template <std::size_t TableIndex, typename Query, typename Table>
     void run_query_on(Query& query, Table& table) {
         using Info = detail::QueryInfo<Query>;
-        if constexpr (BoundedPacks<typename Info::Components, typename Table::ComponentTypePack>) {
+        using TableComponents = typename Table::ComponentTypePack;
+        if constexpr (BoundedPacks<typename Info::RequiredComponents, TableComponents> &&
+                      !IsIntersecting<typename Info::ExcludedComponents, TableComponents>) {
             if constexpr (Info::is_lane) {
                 run_lanes(query, table);
             } else if constexpr (Info::takes_entity) {

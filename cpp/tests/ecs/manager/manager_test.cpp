@@ -1,5 +1,7 @@
 #include "ecs/manager/manager.hpp"
 
+#include <type_traits>
+
 #include "ecs/archetype/archetype.hpp"
 #include "ecs/components/component.hpp"
 #include "ecs/utils/packs.hpp"
@@ -356,6 +358,74 @@ TEST(Manager, NoexceptQueriesRun) {
     (void)manager.push_entity(Pos{});
     manager.execute();
     EXPECT_EQ(noexcept_runs, 2);
+    EXPECT_EQ(total.calls, 2);
+}
+
+namespace {
+struct Frozen {
+    using component_tag = void;
+};
+
+int required_runs{};
+int excluded_runs{};
+int both_runs{};
+
+// Runs over tables with Pos and Vel, only taking Pos
+struct PosWhereVel {
+    using Required = TypePack<Vel>;
+    void operator()(const Pos&) { ++required_runs; }
+};
+
+// Runs over tables with Pos but no Frozen
+struct PosUnlessFrozen {
+    using Excluded = TypePack<Frozen>;
+    void operator()(const Pos&) const { ++excluded_runs; }
+};
+
+struct MovingUnfrozen {
+    using Required = TypePack<Vel>;
+    using Excluded = TypePack<Frozen>;
+    void operator()(const Pos&, Total& total) noexcept {
+        ++both_runs;
+        ++total.calls;
+    }
+};
+
+using FrozenPosVelTable = ArchetypeTable<Pos, Vel, Frozen>;
+using FrozenPosTable = ArchetypeTable<Pos, Frozen>;
+}  // namespace
+
+TEST(Manager, QueryInfoAddsRequiredAndExcluded) {
+    using Info = detail::QueryInfo<MovingUnfrozen>;
+    EXPECT_TRUE((std::is_same_v<Info::Components, TypePack<Pos>>)) << "Still only what it takes";
+    EXPECT_TRUE((std::is_same_v<Info::RequiredComponents, TypePack<Pos, Vel>>));
+    EXPECT_TRUE((std::is_same_v<Info::ExcludedComponents, TypePack<Frozen>>));
+    EXPECT_TRUE((std::is_same_v<Info::Resources, TypePack<Total>>)) << "Resources aren't required";
+
+    using Plain = detail::QueryInfo<SumPositions>;
+    EXPECT_TRUE((std::is_same_v<Plain::RequiredComponents, TypePack<Pos>>));
+    EXPECT_TRUE((std::is_same_v<Plain::ExcludedComponents, TypePack<>>));
+}
+
+TEST(Manager, RequiredAndExcludedPickTables) {
+    required_runs = 0;
+    excluded_runs = 0;
+    both_runs = 0;
+    Total total;
+    Manager<TypePack<PosVelTable, PosTable, FrozenPosVelTable, FrozenPosTable>,
+            TypePack<PosWhereVel, PosUnlessFrozen, MovingUnfrozen>, TypePack<Total>>
+        manager{total};
+
+    (void)manager.push_entity(Pos{}, Vel{});
+    (void)manager.push_entity(Pos{}, Vel{});
+    (void)manager.push_entity(Pos{});
+    (void)manager.push_entity(Pos{}, Vel{}, Frozen{});
+    (void)manager.push_entity(Pos{}, Frozen{});
+    manager.execute();
+
+    EXPECT_EQ(required_runs, 3) << "Every entity with Vel, frozen or not";
+    EXPECT_EQ(excluded_runs, 3) << "Every entity without Frozen, with Vel or not";
+    EXPECT_EQ(both_runs, 2) << "Only the PosVelTable entities";
     EXPECT_EQ(total.calls, 2);
 }
 

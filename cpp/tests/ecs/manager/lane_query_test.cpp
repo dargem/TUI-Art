@@ -208,6 +208,75 @@ TEST(LaneQuery, RunsInOrderWithLambdaQueries) {
     EXPECT_FLOAT_EQ(after.total, moving * 3.0f + 5.0f);
 }
 
+namespace {
+struct Frozen {
+    using component_tag = void;
+};
+
+// Moves only entities with a Label, taking X and DX as lanes
+struct IntegrateLabelled {
+    using Required = TypePack<Label>;
+
+    template <typename S>
+    static void operator()(Lanes<X, S>& x, const Lanes<DX, S>& dx) {
+        x += dx;
+    }
+};
+
+// Moves every entity with X and DX that isn't Frozen
+struct IntegrateUnfrozen {
+    using Excluded = TypePack<Frozen>;
+
+    template <typename S>
+    void operator()(Lanes<X, S>& x, const Lanes<DX, S>& dx) const {
+        x += dx;
+    }
+};
+
+using UnlabelledTable = ArchetypeTable<X, DX>;
+using FrozenTable = ArchetypeTable<X, DX, Label, Frozen>;
+}  // namespace
+
+TEST(LaneQuery, QueryInfoAddsRequiredAndExcluded) {
+    using Required = detail::QueryInfo<IntegrateLabelled>;
+    EXPECT_TRUE(Required::is_lane);
+    EXPECT_TRUE((std::is_same_v<Required::Components, TypePack<X, DX>>));
+    EXPECT_TRUE((std::is_same_v<Required::RequiredComponents, TypePack<X, DX, Label>>));
+    EXPECT_TRUE((std::is_same_v<Required::ExcludedComponents, TypePack<>>));
+
+    using Excluded = detail::QueryInfo<IntegrateUnfrozen>;
+    EXPECT_TRUE((std::is_same_v<Excluded::RequiredComponents, TypePack<X, DX>>));
+    EXPECT_TRUE((std::is_same_v<Excluded::ExcludedComponents, TypePack<Frozen>>));
+
+    using Plain = detail::QueryInfo<Integrate>;
+    EXPECT_TRUE((std::is_same_v<Plain::RequiredComponents, TypePack<X, DX>>));
+    EXPECT_TRUE((std::is_same_v<Plain::ExcludedComponents, TypePack<>>));
+}
+
+TEST(LaneQuery, RequiredAndExcludedPickTables) {
+    Manager<TypePack<MovingTable, UnlabelledTable, FrozenTable>,
+            TypePack<IntegrateLabelled, IntegrateUnfrozen>, TypePack<>>
+        manager;
+
+    // Enough for full width calls and a remainder in each table
+    const std::size_t count = WIDTH + 1;
+    std::vector<EntityHandle<MovingTable>> labelled;
+    std::vector<EntityHandle<UnlabelledTable>> unlabelled;
+    std::vector<EntityHandle<FrozenTable>> frozen;
+    for (std::size_t i{}; i < count; ++i) {
+        labelled.push_back(manager.push_entity(X{}, DX{1.0f}, Label{}));
+        unlabelled.push_back(manager.push_entity(X{}, DX{1.0f}));
+        frozen.push_back(manager.push_entity(X{}, DX{1.0f}, Label{}, Frozen{}));
+    }
+    manager.execute();
+
+    for (std::size_t i{}; i < count; ++i) {
+        EXPECT_FLOAT_EQ(manager.get<X>(labelled[i]), 2.0f) << "Labelled and unfrozen, both run";
+        EXPECT_FLOAT_EQ(manager.get<X>(unlabelled[i]), 1.0f) << "Only IntegrateUnfrozen runs";
+        EXPECT_FLOAT_EQ(manager.get<X>(frozen[i]), 1.0f) << "Only IntegrateLabelled runs";
+    }
+}
+
 TEST(LaneQuery, FollowsEntitiesAfterErase) {
     Step step{.size = 1.0f};
     Manager<TypePack<MovingTable>, TypePack<Integrate>, TypePack<Step>> manager{step};
