@@ -51,16 +51,18 @@ class Commands<TypePack<Ts...>> {
         std::get<detail::table_index<Table, Ts...>()>(tables).queue_erase(handle);
     }
 
-    // Queues an entity a query was given to be erased, the same as with its handle
-    void erase_entity(Entity entity) {
-        [&]<std::size_t... I>(std::index_sequence<I...>) {
+    // Queues an entity a query was given to be erased, the same as with its handle.
+    // Forced inline so a table index known at the call site folds the dispatch away: each arm
+    // inlines a push_back, which left on its own is too big for clang to inline
+    [[gnu::always_inline]] void erase_entity(Entity entity) {
+        [&]<std::size_t... I> [[gnu::always_inline]] (std::index_sequence<I...>) {
             ((entity.table == I ? erase_from<I>(entity) : void()), ...);
         }(std::index_sequence_for<Ts...>{});
     }
 
    private:
     template <std::size_t I>
-    void erase_from(const Entity& entity) {
+    [[gnu::always_inline]] void erase_from(const Entity& entity) {
         using Table = std::tuple_element_t<I, std::tuple<Ts...>>;
         std::get<I>(tables).queue_erase(EntityHandle<Table>{entity.id, entity.validity_id});
     }

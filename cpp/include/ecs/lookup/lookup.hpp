@@ -42,10 +42,11 @@ class Lookup<TypePack<Ts...>> {
      * @brief True if the entity is still alive. False once erased, and for those queued
      * through Commands this stage, until the stage ends and it's added
      */
-    [[nodiscard]] bool is_valid(Entity entity) const {
+    [[nodiscard, gnu::always_inline]] bool is_valid(Entity entity) const {
         bool valid{};
-        visit(entity,
-              [&]<std::size_t I>() { valid = std::get<I>(tables).is_valid(handle_of<I>(entity)); });
+        visit(entity, [&]<std::size_t I> [[gnu::always_inline]] () {
+            valid = std::get<I>(tables).is_valid(handle_of<I>(entity));
+        });
         return valid;
     }
 
@@ -67,9 +68,9 @@ class Lookup<TypePack<Ts...>> {
      */
     template <Component C>
         requires(OneOfPack<C, typename Ts::ComponentTypePack> || ...)
-    [[nodiscard]] const C& get(Entity entity) const {
+    [[nodiscard, gnu::always_inline]] const C& get(Entity entity) const {
         const C* found{};
-        visit(entity, [&]<std::size_t I>() {
+        visit(entity, [&]<std::size_t I> [[gnu::always_inline]] () {
             using Table = std::tuple_element_t<I, std::tuple<Ts...>>;
             if constexpr (OneOfPack<C, typename Table::ComponentTypePack>) {
                 found = &std::get<I>(tables).template get<C>(handle_of<I>(entity));
@@ -85,13 +86,15 @@ class Lookup<TypePack<Ts...>> {
         return std::get<detail::table_index<Table, Ts...>()>(tables);
     }
 
-    // Calls f.template operator()<I>() with the entity's table index, if it names one of the tables
+    // Calls f.template operator()<I>() with the entity's table index, if it names one of the tables.
+    // Forced inline, along with the lambdas given to it, so a table index known at the call site
+    // folds the dispatch away. Clang otherwise leaves it as a call that walks every comparison
     template <typename F>
-    static void visit(const Entity& entity, F&& f) {
+    [[gnu::always_inline]] static void visit(const Entity& entity, F&& f) {
         // In the future possibly compare with jump table, indirect call maybe worse as can't inline
         // but its random access, how many table needed until jump is better? Maybe consider
         // choosing between visit strategies at compile time?
-        [&]<std::size_t... I>(std::index_sequence<I...>) {
+        [&]<std::size_t... I> [[gnu::always_inline]] (std::index_sequence<I...>) {
             ((entity.table == I ? f.template operator()<I>() : void()), ...);
         }(std::index_sequence_for<Ts...>{});
     }
